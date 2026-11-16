@@ -1,8 +1,8 @@
 "use client"
 
 import { useHoverTimeout } from "@/lib/hooks/use-hover-timeout";
-import { useEffect, useRef } from "react";
-import { AnimationPlaybackControls, easeOut, motion } from 'motion/react';
+import { useCallback, useEffect, useRef } from "react";
+import { AnimationPlaybackControls, easeInOut, easeOut, motion, useReducedMotion } from 'motion/react';
 import { useAnimateVariant } from "@/lib/hooks/use-animate-variant";
 
 
@@ -25,6 +25,47 @@ const TerminalIcon = () => {
 
     const hoverRunId = useRef(0);
 
+    const shouldReduceMotion = useReducedMotion();
+    const idleControlsRef = useRef<AnimationPlaybackControls[]>([]);
+    const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Idle is repeating keyframe animations (not an async loop), so hover/click can
+    // stop it at any point. It starts from a timer so it never cuts off the restore animation.
+    const startIdle = useCallback((delay: number) => {
+        if (shouldReduceMotion) return;
+        if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = setTimeout(() => {
+            idleTimerRef.current = null;
+            const controls = [
+                animateVariant("[data-animate='term-arrow']", termArrowVrnt.idle),
+                animateVariant("[data-animate='term-line']", termLineVrnt.idle),
+            ];
+            idleControlsRef.current = controls.filter((control) => control !== undefined);
+        }, delay * 1000);
+    }, [animateVariant, shouldReduceMotion]);
+
+    const stopIdle = useCallback(() => {
+        if (idleTimerRef.current) {
+            clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = null;
+        }
+        if (!idleControlsRef.current.length) return;
+        idleControlsRef.current.forEach((control) => control.stop());
+        idleControlsRef.current = [];
+
+        // The dash may have been caught mid-tilt (hover replaces this with its own keyframes)
+        animateVariant("[data-animate='term-line']", termLineVrnt.rest);
+    }, [animateVariant]);
+
+    useEffect(() => {
+        startIdle(IDLE_START_DELAY);
+        return () => {
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+            idleControlsRef.current.forEach((control) => control.stop());
+            idleControlsRef.current = [];
+        };
+    }, [startIdle]);
+
     const { handleMouseEnter, handleMouseLeave } = useHoverTimeout({
         delay: 100,
         disabledRef: hoverDisabledRef,
@@ -32,6 +73,7 @@ const TerminalIcon = () => {
             // console.log("hover call");
             if(clickRunning.current) return;
 
+            stopIdle();
             isHovered.current = true;
             const runId = ++hoverRunId.current;
 
@@ -80,6 +122,7 @@ const TerminalIcon = () => {
             });
             animateVariant("[data-animate='input-bar']", inputBarVrnt.initial)
 
+            startIdle(IDLE_REPEAT_DELAY / 2);
             await restoreTermState();
 
            
@@ -93,6 +136,7 @@ const TerminalIcon = () => {
         // typing-state - reverse
         clickRunning.current = true;
         ++hoverRunId.current;
+        stopIdle();
         // Stopping hover animation sequence
         scope.current?.querySelectorAll("[data-animate='typing-dot']").forEach((circle, index: number) => {
             animate(
@@ -152,6 +196,7 @@ const TerminalIcon = () => {
 
         // Restore only if the cursor has already left.
         if (!isHovered.current) {
+            startIdle(IDLE_REPEAT_DELAY / 2);
             await restoreTermState();
         }
 
@@ -221,6 +266,17 @@ const TerminalIcon = () => {
     )
 }
 
+// Idle: every few seconds the prompt arrow nudges towards the dash, then the dash winds up and springs back.
+// Both parts share one duration + repeatDelay so they stay in sync.
+const IDLE_DURATION = 2.4;
+const IDLE_START_DELAY = 4;
+const IDLE_REPEAT_DELAY = 5;
+const idleTransition = {
+    duration: IDLE_DURATION,
+    repeat: Infinity,
+    repeatDelay: IDLE_REPEAT_DELAY,
+}
+
 const inputBarVrnt = {
     initial: {
         transform: "translateX(-100%)"
@@ -245,6 +301,32 @@ const typingDotVrnt = {
 }
 const termLineVrnt = {
     initial: {},
+    // A hint of the hover: the same wind-up tilt, but instead of shooting off
+    // it darts a few px forward and springs back to rest
+    idle: {
+        transform: [
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(-2px) translateY(0px) rotate(-14deg)',
+            'translateX(4px) translateY(0px) rotate(4deg)',
+            'translateX(-1px) translateY(0px) rotate(-2deg)',
+            'translateX(0.4px) translateY(0px) rotate(0.8deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.3, 0.42, 0.49, 0.58, 0.66, 0.73, 1],
+            ease: ["linear", easeOut, easeOut, easeInOut, easeInOut, easeOut, "linear"],
+        }
+    },
+    rest: {
+        transform: 'translateX(0px) translateY(0px) rotate(0deg)',
+        transition: {
+            duration: 0.15,
+            ease: easeOut,
+        }
+    },
     hover: {
         transform: [
             'translateX(0px) translateY(0px) rotate(0deg)',
@@ -273,6 +355,20 @@ const termLineVrnt = {
 }
 const termArrowVrnt = {
     initial: {},
+    idle: {
+        transform: [
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(2.5px) translateY(0px) rotate(0deg)',
+            'translateX(-0.5px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.1, 0.21, 0.28, 1],
+            ease: [easeOut, easeInOut, easeOut, "linear"],
+        }
+    },
     hover: {
         transform: [
             'translateX(0px) translateY(0px) rotate(0deg)',

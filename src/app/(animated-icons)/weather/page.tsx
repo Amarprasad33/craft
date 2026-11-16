@@ -1,8 +1,8 @@
 "use client"
 import { useAnimateVariant } from '@/lib/hooks/use-animate-variant'
 import { useHoverTimeout } from '@/lib/hooks/use-hover-timeout'
-import {AnimationPlaybackControls, easeOut, motion, useAnimate} from 'motion/react'
-import { useCallback, useRef } from 'react'
+import {AnimationPlaybackControls, easeInOut, easeOut, motion, useAnimate, useReducedMotion} from 'motion/react'
+import { useCallback, useEffect, useRef } from 'react'
 
 export default function WeatherPage() {
     return (
@@ -12,9 +12,48 @@ export default function WeatherPage() {
     )
 }
 
+// Idle: every few seconds the sun peeks out from behind the cloud, tucks back in,
+// and a few drops fall. All parts share one duration + repeatDelay so they stay in sync.
+const IDLE_DURATION = 3;
+const IDLE_START_DELAY = 3;
+const IDLE_REPEAT_DELAY = 4.5;
+const idleTransition = {
+    duration: IDLE_DURATION,
+    repeat: Infinity,
+    repeatDelay: IDLE_REPEAT_DELAY,
+}
+// Which drops fall on idle, and when (as a fraction of IDLE_DURATION)
+const IDLE_DROPS = [
+    { index: 2, start: 0.68 },
+    { index: 3, start: 0.74 },
+    { index: 9, start: 0.8 },
+]
+
 const sunVariants = {
     initial: {
         transform: "translateX(15px) translateY(14px) rotate(0deg)"
+    },
+    // The sun has 8 rays, so the -90deg it ends on looks the same as the 0deg it restarts from
+    idle: {
+        transform: [
+            "translateX(15px) translateY(14px) rotate(0deg)",
+            "translateX(7px) translateY(6px) rotate(-45deg)",
+            "translateX(7px) translateY(6px) rotate(-60deg)",
+            "translateX(15px) translateY(14px) rotate(-90deg)",
+            "translateX(15px) translateY(14px) rotate(-90deg)",
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.27, 0.47, 0.67, 1],
+            ease: [easeOut, "linear", easeInOut, "linear"],
+        }
+    },
+    reset: {
+        transform: "translateX(15px) translateY(14px) rotate(0deg)",
+        transition: {
+            duration: 0.2,
+            ease: "easeOut",
+        }
     },
     click: {
         transform: [
@@ -50,6 +89,22 @@ const cloudVariants = {
     initial: {
         transform: "translateX(0px) translateY(0px) rotate(0deg)",
     },
+    // Nudged aside while the sun is out, with a small settle when it tucks back
+    idle: {
+        transform: [
+            "translateX(0px) translateY(0px) rotate(0deg)",
+            "translateX(1.5px) translateY(1px) rotate(2deg)",
+            "translateX(1.5px) translateY(1px) rotate(2deg)",
+            "translateX(-0.5px) translateY(-0.5px) rotate(-1deg)",
+            "translateX(0px) translateY(0px) rotate(0deg)",
+            "translateX(0px) translateY(0px) rotate(0deg)",
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.27, 0.47, 0.67, 0.78, 1],
+            ease: [easeOut, "linear", easeInOut, easeOut, "linear"],
+        }
+    },
     hover: {
         transform: [
             "translateX(0px) translateY(0px) rotate(0deg)",    
@@ -67,6 +122,26 @@ const cloudVariants = {
         transform: ["scale(1)", "scale(0.98)", "scale(1)"],
         transition: {
             duration: 0.25,
+            ease: "easeOut",
+        }
+    }
+}
+// The drops are the only <line> children of the scope group, so nth-of-type picks one
+const dropSelector = (index: number) => `line[data-animate='drop']:nth-of-type(${index + 1})`;
+const dropVariants = {
+    idle: (start: number) => ({
+        strokeDashoffset: ["7px", "7px", "0px", "-7px", "-7px"],
+        transition: {
+            ...idleTransition,
+            times: [0, start, start + 0.08, start + 0.2, 1],
+            ease: ["linear", easeOut, easeOut, "linear"],
+        }
+    }),
+    // Let a drop that is mid-fall finish falling
+    finish: {
+        strokeDashoffset: "-7px",
+        transition: {
+            duration: 0.2,
             ease: "easeOut",
         }
     }
@@ -103,6 +178,48 @@ const WeatherIcon = () => {
     const [scope, animateVariant, animate] = useAnimateVariant();
     const hoverAnimDone = useRef(false);
     const isUserClicking = useRef(false);
+    const shouldReduceMotion = useReducedMotion();
+    const idleControlsRef = useRef<AnimationPlaybackControls[]>([]);
+    const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Idle is repeating keyframe animations (not an async loop), so hover can
+    // stop it at any point. It starts from a timer so it never cuts off an exit animation.
+    const startIdle = useCallback((delay: number) => {
+        if (shouldReduceMotion) return;
+        if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = setTimeout(() => {
+            idleTimerRef.current = null;
+            const controls = [
+                animateVariant("[data-animate='sun']", sunVariants.idle),
+                animateVariant("[data-animate='cloud']", cloudVariants.idle),
+                ...IDLE_DROPS.map(({ index, start }) => animateVariant(dropSelector(index), dropVariants.idle(start))),
+            ];
+            idleControlsRef.current = controls.filter((control) => control !== undefined);
+        }, delay * 1000);
+    }, [animateVariant, shouldReduceMotion]);
+
+    const stopIdle = useCallback(() => {
+        if (idleTimerRef.current) {
+            clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = null;
+        }
+        if (!idleControlsRef.current.length) return;
+        idleControlsRef.current.forEach((control) => control.stop());
+        idleControlsRef.current = [];
+
+        // Tuck the sun back in and clear any drop caught mid-fall
+        animateVariant("[data-animate='sun']", sunVariants.reset);
+        IDLE_DROPS.forEach(({ index }) => animateVariant(dropSelector(index), dropVariants.finish));
+    }, [animateVariant]);
+
+    useEffect(() => {
+        startIdle(IDLE_START_DELAY);
+        return () => {
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+            idleControlsRef.current.forEach((control) => control.stop());
+            idleControlsRef.current = [];
+        };
+    }, [startIdle]);
 
 
     const animateRain = useCallback(async () => {
@@ -166,6 +283,7 @@ const WeatherIcon = () => {
         onHoverStart: async () => {
             console.log("hover call");
             hoverAnimDone.current = false;
+            stopIdle();
 
             // Cancel previous animations
             animationControlsRef.current.forEach((control) => control.stop());
@@ -194,6 +312,7 @@ const WeatherIcon = () => {
             }
 
             animationControlsRef.current = [];
+            startIdle(IDLE_REPEAT_DELAY / 2);
         }
     })
 

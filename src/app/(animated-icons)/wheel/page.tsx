@@ -1,7 +1,7 @@
 "use client"
 import { useHoverTimeout } from "@/lib/hooks/use-hover-timeout";
-import { useRef } from "react";
-import {AnimationPlaybackControls, easeInOut, easeOut, motion, useAnimate} from 'motion/react'
+import { useCallback, useEffect, useRef } from "react";
+import {AnimationPlaybackControls, easeInOut, easeOut, motion, useAnimate, useReducedMotion} from 'motion/react'
 import { useAnimateVariant } from "@/lib/hooks/use-animate-variant";
 
 
@@ -12,6 +12,18 @@ export default function CarWheelAnimation() {
             <CarWheelIcon />
         </div>
     )
+}
+
+// Idle: every few seconds the engine ticks over — the body gives a small shudder,
+// the car rolls forward a touch and back with its wheel, and one puff leaves the exhaust.
+// All parts share one duration + repeatDelay so they stay in sync.
+const IDLE_DURATION = 2;
+const IDLE_START_DELAY = 5;
+const IDLE_REPEAT_DELAY = 5.5;
+const idleTransition = {
+    duration: IDLE_DURATION,
+    repeat: Infinity,
+    repeatDelay: IDLE_REPEAT_DELAY,
 }
 
 const backgroundVariants = {
@@ -36,6 +48,30 @@ const backgroundVariants = {
     }
 }
 const wholeCarVariants = {
+    // Rolls with the wheel: distance = wheel angle x wheel radius (~21.4px),
+    // so -7deg is about 2.6px forward and the 1.5deg overshoot about 0.55px back
+    idle: {
+        transform: [
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(-2.6px) translateY(0px) rotate(0deg)',
+            'translateX(0.55px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.1, 0.28, 0.5, 0.62, 1],
+            ease: ["linear", easeOut, easeInOut, easeOut, "linear"],
+        }
+    },
+    rest: {
+        transform: "translateX(0px) translateY(0px) rotate(0deg)",
+        transition: {
+            duration: 0.15,
+            ease: "easeOut",
+        }
+    },
     click: {
         transform: "translateX(-140px) translateY(0px) rotate(0deg)",
         transition: {
@@ -57,6 +93,22 @@ const carBodyVariants = {
     initial: {
         transform: 'translateX(0px) translateY(0px) rotate(0deg)'
     },
+    // The hover shake at about a third of the size
+    idle: {
+        transform: [
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(-0.7px) translateY(0.4px) rotate(0deg)',
+            'translateX(0.4px) translateY(-0.4px) rotate(0deg)',
+            'translateX(-0.3px) translateY(0.2px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.04, 0.08, 0.12, 0.17, 1],
+            ease: "easeOut",
+        }
+    },
     hover: {
         transform: [
             'translateX(0px) translateY(0px) rotate(0deg)',
@@ -71,6 +123,13 @@ const carBodyVariants = {
             ease: "easeOut",
         }
     },
+    rest: {
+        transform: 'translateX(0px) translateY(0px) rotate(0deg)',
+        transition: {
+            duration: 0.15,
+            ease: "easeOut",
+        }
+    },
     click: {
 
     }
@@ -79,12 +138,35 @@ const carWheelVariants = {
     initial: {
         transform: 'translateX(0px) translateY(0px) rotate(0deg)'
     },
+    // Rocks forward a touch and rolls back, with a small overshoot (the car moves with it, see wholeCarVariants.idle)
+    idle: {
+        transform: [
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(-7deg)',
+            'translateX(0px) translateY(0px) rotate(1.5deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+            'translateX(0px) translateY(0px) rotate(0deg)',
+        ],
+        transition: {
+            ...idleTransition,
+            times: [0, 0.1, 0.28, 0.5, 0.62, 1],
+            ease: ["linear", easeOut, easeInOut, easeOut, "linear"],
+        }
+    },
     hover: {
         transform: [
             'translateX(0px) translateY(0px) rotate(0deg)'
         ],
         transition: {
             duration: 0.3,
+            ease: "easeOut",
+        }
+    },
+    rest: {
+        transform: 'translateX(0px) translateY(0px) rotate(0deg)',
+        transition: {
+            duration: 0.15,
             ease: "easeOut",
         }
     },
@@ -110,6 +192,31 @@ const carWheelVariants = {
         }
     }
 }
+const smokeLineVariants = {
+    // One puff per line, top to bottom
+    idle: (index: number) => {
+        const start = 0.2 + index * 0.07;
+        return {
+            strokeDashoffset: ['6.5px', '6.5px', '0px', '-6.5px', '-6.5px'],
+            transition: {
+                ...idleTransition,
+                times: [0, start, start + 0.14, start + 0.34, 1],
+                ease: ["linear", easeOut, easeOut, "linear"],
+            }
+        }
+    },
+    // Let a puff that is mid-way finish
+    finish: {
+        strokeDashoffset: '-6.5px',
+        transition: {
+            duration: 0.1,
+            ease: easeOut,
+        }
+    }
+}
+// The first exhaust group holds the three smoke lines
+const smokeLineSelector = (index: number) => `[data-animate='smoke-line']:nth-of-type(${index + 1})`;
+const SMOKE_LINES = [0, 1, 2];
 
 
 const CarWheelIcon = () => {
@@ -119,12 +226,59 @@ const CarWheelIcon = () => {
     const animationControlsRef = useRef<AnimationPlaybackControls[]>([]);
     const restoreAfterClick = useRef(false);
 
+    const shouldReduceMotion = useReducedMotion();
+    const idleControlsRef = useRef<AnimationPlaybackControls[]>([]);
+    const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Idle is repeating keyframe animations (not an async loop), so hover/click can
+    // stop it at any point. It starts from a timer so it never cuts off the restore animation.
+    const startIdle = useCallback((delay: number) => {
+        if (shouldReduceMotion) return;
+        if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = setTimeout(() => {
+            idleTimerRef.current = null;
+            const controls = [
+                animateVariant("[data-animate='car-body']", carBodyVariants.idle),
+                animateVariant("[data-animate='car-wheel']", carWheelVariants.idle),
+                animateVariant("[data-animate='whole-car']", wholeCarVariants.idle),
+                ...SMOKE_LINES.map((index) => animateVariant(smokeLineSelector(index), smokeLineVariants.idle(index))),
+            ];
+            idleControlsRef.current = controls.filter((control) => control !== undefined);
+        }, delay * 1000);
+    }, [animateVariant, shouldReduceMotion]);
+
+    const stopIdle = useCallback(() => {
+        if (idleTimerRef.current) {
+            clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = null;
+        }
+        if (!idleControlsRef.current.length) return;
+        idleControlsRef.current.forEach((control) => control.stop());
+        idleControlsRef.current = [];
+
+        // Settle anything caught mid-way (hover/click replace these with their own keyframes)
+        animateVariant("[data-animate='car-body']", carBodyVariants.rest);
+        animateVariant("[data-animate='car-wheel']", carWheelVariants.rest);
+        animateVariant("[data-animate='whole-car']", wholeCarVariants.rest);
+        SMOKE_LINES.forEach((index) => animateVariant(smokeLineSelector(index), smokeLineVariants.finish));
+    }, [animateVariant]);
+
+    useEffect(() => {
+        startIdle(IDLE_START_DELAY);
+        return () => {
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+            idleControlsRef.current.forEach((control) => control.stop());
+            idleControlsRef.current = [];
+        };
+    }, [startIdle]);
+
 
     const { handleMouseEnter, handleMouseLeave } = useHoverTimeout({
         delay: 100,
         disabledRef: hoverDisabledRef,
         onHoverStart: async () => {
             console.log("hover call");
+            stopIdle();
             await animateVariant("[data-animate='car-body']", carBodyVariants.hover);
             animationControlsRef.current = [];
             scope.current?.querySelectorAll("[data-animate='smoke-line']").forEach((line, index: number) => {
@@ -177,6 +331,7 @@ const CarWheelIcon = () => {
 
     const handleClick = async () => {
         clickAnimationRunning.current = true;
+        stopIdle();
         scope.current?.querySelectorAll("[data-animate='air-line']").forEach((line, index: number) => {
             animate(
                 line,
@@ -206,6 +361,7 @@ const CarWheelIcon = () => {
     const restoreCarToInitialPosition = () => {
         animateVariant("[data-animate='car-wheel']", carWheelVariants.restore);
         animateVariant("[data-animate='whole-car']", wholeCarVariants.restore);
+        startIdle(IDLE_REPEAT_DELAY / 2);
     }
 
     return (

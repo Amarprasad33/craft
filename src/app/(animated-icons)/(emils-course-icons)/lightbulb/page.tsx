@@ -1,8 +1,32 @@
 "use client"
 import { ClickVariant, useAnimateVariant } from "@/lib/hooks/use-animate-variant";
 import { useHoverTimeout } from "@/lib/hooks/use-hover-timeout";
-import { AnimationPlaybackControls, easeOut, motion, useAnimate, Variants } from "motion/react"
-import { useRef } from "react";
+import { AnimationPlaybackControls, easeOut, motion, useAnimate, useReducedMotion, Variants } from "motion/react"
+import { useEffect, useRef } from "react";
+
+// Idle: every few seconds the bulb flickers like a loose connection — a quick dip,
+// then a longer one where the rays pull in, and they pop back out as it relights.
+// All parts share one duration + repeatDelay so they stay in sync.
+const IDLE_DURATION = 1.2;
+const IDLE_START_DELAY = 6;
+const IDLE_REPEAT_DELAY = 6;
+const idleTransition = {
+  duration: IDLE_DURATION,
+  repeat: Infinity,
+  repeatDelay: IDLE_REPEAT_DELAY,
+};
+const idleFlicker = {
+  opacity: [1, 0.3, 1, 0.3, 0.3, 1, 1],
+  transition: {
+    ...idleTransition,
+    times: [0, 0.06, 0.12, 0.22, 0.55, 0.7, 1],
+  },
+};
+
+// How far each ray's dash has to shift to be fully hidden
+const LINE_OFFSETS = [8, 9, 13, 9, 8];
+// The rays are the only <line> children of the "whole" group, so nth-of-type picks one
+const lineSelector = (index: number) => `[data-animate='line']:nth-of-type(${index + 1})`;
 
 
 export default function LightBlubAnimation() {
@@ -91,17 +115,7 @@ const BlubIcon = () => {
         times: [0.2, 0.45, 0.6],
       },
     },
-    // idle: (initialDelay: boolean) => ({
-    //   opacity: [1, 0.3, 1, 0.3, 0.3, 1],
-    //   transition: {
-    //     duration: 0.7,
-    //     times: [0, 0.05, 0.1, 0.2, 0.5, 0.7],
-    //     delay: initialDelay ? INITIAL_DELAY : REPEAT_DELAY,
-    //     repeat: Infinity,
-    //     repeatType: "loop",
-    //     repeatDelay: REPEAT_DELAY,
-    //   },
-    // }),
+    idle: idleFlicker,
     click: {
       opacity: [0.3, 0.3, 1],
       transform: [
@@ -134,17 +148,7 @@ const BlubIcon = () => {
         times: [0.2, 0.45, 0.6],
       },
     },
-    // idle: (initialDelay: boolean) => ({
-    //   opacity: [1, 0.3, 1, 0.3, 0.3, 1],
-    //   transition: {
-    //     duration: DURATION,
-    //     times: [0, 0.05, 0.1, 0.2, 0.5, 0.7],
-    //     delay: initialDelay ? INITIAL_DELAY : REPEAT_DELAY,
-    //     repeat: Infinity,
-    //     repeatType: "loop",
-    //     repeatDelay: REPEAT_DELAY,
-    //   },
-    // }),
+    idle: idleFlicker,
     click: {
       opacity: [0.3, 0.3, 1],
       transition: {
@@ -152,6 +156,17 @@ const BlubIcon = () => {
         times: [0.2, 0.45, 0.6],
       },
     },
+  };
+  const lineVariants = {
+    // Pull in during the long dip, pop back out as the bulb relights
+    idle: (index: number) => ({
+      strokeDashoffset: ["0px", "0px", `${LINE_OFFSETS[index]}px`, `${LINE_OFFSETS[index]}px`, "0px", "0px"],
+      transition: {
+        ...idleTransition,
+        times: [0, 0.16, 0.28, 0.55, 0.74, 1],
+        ease: easeOut,
+      },
+    }),
   };
   const maskPillVariants = {
     initial: {
@@ -172,19 +187,54 @@ const BlubIcon = () => {
     },
   }
 
-  
+  const shouldReduceMotion = useReducedMotion();
+  const idleControlsRef = useRef<AnimationPlaybackControls[]>([]);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Idle is repeating keyframe animations (not an async loop), so hover can
+  // stop it at any point. It starts from a timer so it never cuts off the reset on hover end.
+  const startIdle = (delay: number) => {
+    if (shouldReduceMotion) return;
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null;
+      const controls = [
+        animateVariant('[data-animate="bulb"]', bulbVariants.idle),
+        animateVariant('[data-animate="stem"]', stemVariants.idle),
+        ...LINE_OFFSETS.map((_, index) => animateVariant(lineSelector(index), lineVariants.idle(index))),
+      ];
+      idleControlsRef.current = controls.filter((control) => control !== undefined);
+    }, delay * 1000);
+  };
+
+  // Hover animates every part idle touches from its own keyframes, so stopping is enough
+  const stopIdle = () => {
+    if (idleTimerRef.current) {
+      clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+    idleControlsRef.current.forEach((control) => control.stop());
+    idleControlsRef.current = [];
+  };
+
+  useEffect(() => {
+    startIdle(IDLE_START_DELAY);
+    return stopIdle;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldReduceMotion]);
 
   const { handleMouseEnter, handleMouseLeave } = useHoverTimeout({
     delay: 100,
     disabledRef: hoverDisabledRef,
     onHoverStart: async () => {
       console.log("hover call")
+      stopIdle();
       // Cancel any previous animation
       animationControlsRef.current.forEach(control => control.stop());
       animationControlsRef.current = [];
       const controls: AnimationPlaybackControls[] = [];
 
-      const lineOffsets = [8, 9, 13, 9, 8];
+      const lineOffsets = LINE_OFFSETS;
   
       scope.current?.querySelectorAll("[data-animate='line']").forEach((line, index: number) => {
         controls.push(
@@ -283,7 +333,8 @@ const BlubIcon = () => {
             }
           );
         });
-      
+
+      startIdle(IDLE_REPEAT_DELAY / 2);
     }
   })
 
