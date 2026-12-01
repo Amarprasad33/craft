@@ -1,12 +1,16 @@
 "use client";
 
 import { Inter } from "next/font/google";
-import { useEffect, useState } from "react";
-import App, { type PopupProps } from "./popup/App";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import PopupApp from "./popup/App";
+import WelcomeApp from "./welcome/App";
+import BlockApp from "./block/App";
+import { BrowserFrame } from "./browser-frame";
 import type { OpenTab } from "./popup/types";
 
-// Hosts the copied Only Blocker popup with a mock store. Each scene seeds the
-// store and the popup's UI state, so any state can be pulled up for capture.
+// Hosts copies of the Only Blocker surfaces with seeded data: the toolbar
+// popup, plus the welcome and block pages inside a browser frame. Each scene
+// seeds one surface, so any state can be pulled up for capture.
 // ?scene=<id>&theme=light|dark in the URL; press H to hide the controls.
 
 const inter = Inter({
@@ -29,10 +33,25 @@ const OPEN_TABS: OpenTab[] = [
 
 const MIN = 60 * 1000;
 
+type Surface = "popup" | "welcome" | "block";
+
+const SURFACES: { id: Surface; label: string }[] = [
+  { id: "popup", label: "Popup" },
+  { id: "welcome", label: "Welcome" },
+  { id: "block", label: "Blocked page" },
+];
+
+// Browser tab title + path, from each entrypoint's index.html.
+const PAGES = {
+  welcome: { title: "Welcome · Only Blocker", path: "welcome.html" },
+  block: { title: "Blocked · Only Blocker", path: "block.html" },
+};
+
 type Scene = {
   id: string;
   label: string;
-  props: () => Omit<PopupProps, "openTabs">;
+  surface: Surface;
+  render: () => ReactNode;
 };
 
 const base = {
@@ -48,41 +67,70 @@ const runningSession = () => {
   return { startedAt, durationMinutes: 25, endsAt: startedAt + 25 * MIN };
 };
 
+const popup = (
+  id: string,
+  label: string,
+  props: () => Omit<ComponentProps<typeof PopupApp>, "openTabs">,
+): Scene => ({
+  id,
+  label,
+  surface: "popup",
+  render: () => <PopupApp openTabs={OPEN_TABS} {...props()} />,
+});
+
+const block = (
+  id: string,
+  label: string,
+  seed: () => ComponentProps<typeof BlockApp>["seed"],
+): Scene => ({ id, label, surface: "block", render: () => <BlockApp seed={seed()} /> });
+
 const SCENES: Scene[] = [
-  { id: "empty", label: "Empty", props: () => ({ seed: { ...base, blocklist: [] } }) },
-  { id: "sites", label: "Sites", props: () => ({ seed: base }) },
-  { id: "paused", label: "Paused", props: () => ({ seed: { ...base, isPaused: true } }) },
-  { id: "menu", label: "Pill menu", props: () => ({ seed: base, initialPillMenuOpen: true }) },
-  {
-    id: "strict",
-    label: "Strict",
-    props: () => ({
-      seed: { ...base, strict: { startedAt: Date.now(), until: Date.now() + 4 * 60 * MIN } },
-    }),
-  },
-  { id: "session", label: "Session", props: () => ({ seed: { ...base, session: runningSession() } }) },
-  {
-    id: "stop",
-    label: "Stop confirm",
-    props: () => ({ seed: { ...base, session: runningSession() }, initialConfirmingStop: true }),
-  },
-  {
-    id: "done",
-    label: "Done",
-    props: () => {
-      const endsAt = Date.now() - 2 * MIN;
-      return {
-        seed: {
-          ...base,
-          justCompleted: { startedAt: endsAt - 30 * MIN, durationMinutes: 30, endsAt },
-        },
-      };
-    },
-  },
-  { id: "schedules", label: "Schedules", props: () => ({ seed: base, initialTab: "schedules" }) },
+  popup("empty", "Empty", () => ({ seed: { ...base, blocklist: [] } })),
+  popup("sites", "Sites", () => ({ seed: base })),
+  popup("paused", "Paused", () => ({ seed: { ...base, isPaused: true } })),
+  popup("menu", "Pill menu", () => ({ seed: base, initialPillMenuOpen: true })),
+  popup("strict", "Strict", () => ({
+    seed: { ...base, strict: { startedAt: Date.now(), until: Date.now() + 4 * 60 * MIN } },
+  })),
+  popup("session", "Session", () => ({ seed: { ...base, session: runningSession() } })),
+  popup("stop", "Stop confirm", () => ({
+    seed: { ...base, session: runningSession() },
+    initialConfirmingStop: true,
+  })),
+  popup("done", "Done", () => {
+    const endsAt = Date.now() - 2 * MIN;
+    return {
+      seed: { ...base, justCompleted: { startedAt: endsAt - 30 * MIN, durationMinutes: 30, endsAt } },
+    };
+  }),
+  popup("schedules", "Schedules", () => ({ seed: base, initialTab: "schedules" })),
+
+  { id: "welcome", label: "Welcome", surface: "welcome", render: () => <WelcomeApp /> },
+
+  block("blocked", "First try", () => ({
+    session: null,
+    domain: "x.com",
+    tryCount: 1,
+    savedIntent: null,
+  })),
+  block("blocked-session", "In session", () => ({
+    session: runningSession(),
+    domain: "youtube.com",
+    tryCount: 3,
+    savedIntent: null,
+  })),
+  block("blocked-intent", "Intent saved", () => ({
+    session: runningSession(),
+    domain: "reddit.com",
+    tryCount: 4,
+    savedIntent: "Reply to the design review thread",
+  })),
 ];
 
 type Theme = "dark" | "light";
+
+// Space kept clear above the browser frame for the controls bar.
+const BAR_SPACE = 72;
 
 export function BlockerStage() {
   const [sceneId, setSceneId] = useState<string | null>(null);
@@ -90,7 +138,7 @@ export function BlockerStage() {
   const [nonce, setNonce] = useState(0);
   const [controls, setControls] = useState(true);
 
-  // Seeds use Date.now(), so the popup only renders after mount.
+  // Seeds use Date.now(), so surfaces only render after mount.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const fromUrl = params.get("scene");
@@ -116,37 +164,69 @@ export function BlockerStage() {
   }, []);
 
   const scene = SCENES.find((s) => s.id === sceneId);
+  const surface = scene?.surface ?? "popup";
 
   const pick = (id: string) => {
     setSceneId(id);
     setNonce((n) => n + 1);
   };
 
+  const content = scene ? (
+    <div key={`${scene.id}-${nonce}`} className="contents">
+      {scene.render()}
+    </div>
+  ) : null;
+
   return (
     <div
-      className={`${inter.variable} flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-16 transition-colors ${
+      className={`${inter.variable} flex min-h-dvh flex-col items-center justify-center gap-8 px-4 transition-colors ${
         theme === "light" ? "bg-[#E9E9E7]" : "bg-[#050505]"
       }`}
+      style={{ paddingTop: controls ? BAR_SPACE : 16, paddingBottom: 16 }}
     >
-      <div
-        className={`only-blocker overflow-hidden rounded-[10px] ${
-          theme === "light"
-            ? "shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]"
-            : "shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_12px_40px_rgba(0,0,0,0.6)]"
-        }`}
-        data-theme={theme}
-      >
-        {scene ? (
-          <App key={`${scene.id}-${nonce}`} openTabs={OPEN_TABS} {...scene.props()} />
-        ) : (
-          <div className="h-[400px] w-[360px]" />
-        )}
-      </div>
+      {surface === "popup" ? (
+        <div
+          className={`only-blocker overflow-hidden rounded-[10px] ${
+            theme === "light"
+              ? "shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]"
+              : "shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_12px_40px_rgba(0,0,0,0.6)]"
+          }`}
+          data-theme={theme}
+        >
+          {content ?? <div className="h-[400px] w-[360px]" />}
+        </div>
+      ) : (
+        <BrowserFrame
+          theme={theme}
+          title={PAGES[surface].title}
+          path={PAGES[surface].path}
+          reserveTop={controls ? BAR_SPACE : 16}
+        >
+          {content}
+        </BrowserFrame>
+      )}
 
       {controls && (
-        <div className="fixed inset-x-0 top-4 flex justify-center px-4">
+        <div className="fixed inset-x-0 top-4 z-50 flex justify-center px-4">
           <div className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border border-white/10 bg-[#141414]/90 p-1 text-[12px] backdrop-blur">
-            {SCENES.map((s) => (
+            {/* Surface switch */}
+            <div className="flex gap-0.5 rounded-lg bg-white/5 p-0.5">
+              {SURFACES.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => pick(SCENES.find((x) => x.surface === s.id)!.id)}
+                  className={`h-6 rounded-md px-2.5 transition-colors ${
+                    s.id === surface
+                      ? "bg-white/15 text-white"
+                      : "text-white/50 hover:text-white"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <span className="mx-1 h-4 w-px bg-white/10" />
+            {SCENES.filter((s) => s.surface === surface).map((s) => (
               <button
                 key={s.id}
                 onClick={() => pick(s.id)}

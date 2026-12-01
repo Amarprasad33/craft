@@ -1,6 +1,6 @@
-# Only Blocker popup — UI state & changelog
+# Only Blocker UI — state & changelog
 
-Living record of the Only Blocker popup copy at `craft/src/app/blocker-ui`
+Living record of the Only Blocker UI copy (toolbar popup, welcome page, block page) at `craft/src/app/blocker-ui`
 (route `/blocker-ui`). Two readers:
 
 1. **An agent iterating here in craft.** Read this first, then the code.
@@ -42,14 +42,22 @@ turn those back into `@/lib/...`.
 | `popup/App.tsx` | `entrypoints/popup/App.tsx` | **adapted**: takes `seed`, `openTabs`, `initialTab`, `initialPillMenuOpen`, `initialConfirmingStop` as props instead of calling `useBlockerStore()` / `useOpenTabs()`. Port only the JSX/logic changes, not the props. |
 | `popup/state.ts` | `entrypoints/popup/state.ts` | **replaced**: in-memory mock with the same `BlockerStore` shape. Never port it. Port action-rule changes (e.g. validation) by hand into the chrome.storage version. |
 | `only-blocker.css` | `assets/tailwind.css` | **adapted**: same token values. Colors are registered in `@theme`. Radii, font and light theme are scoped to `.only-blocker` so craft's own pages aren't affected. Port token *values*; keep the extension's `:root` / `prefers-color-scheme` structure. |
-| `stage.tsx`, `page.tsx` | — | craft-only scaffolding (scene switcher, theme toggle, reset). Never port. |
-| — | `entrypoints/popup/useOpenTabs.ts`, `main.tsx`, `lib/fonts.ts` | not copied. Open tabs are seeded in `stage.tsx`. Fonts come from `next/font` (Inter as `--font-inter`; Geist Mono from the root layout). |
+| `welcome/App.tsx` | `entrypoints/welcome/App.tsx` | **adapted**: `handleAdd` no longer writes to chrome.storage or calls `window.close()` (a comment marks the spot). Everything else is verbatim. |
+| `block/App.tsx` | `entrypoints/block/App.tsx` | **adapted**: takes `seed: BlockSeed` (`session`, `domain`, `tryCount`, `savedIntent`) instead of the chrome.storage/tabs effect. The intent save/clear only changes local state. "Edit blocklist" is a no-op (extension: `chrome.action.openPopup()`). Port JSX/copy changes; keep the extension's data loading. |
+| `stage.tsx`, `page.tsx`, `browser-frame.tsx` | — | craft-only scaffolding (surface switch, scene switcher, theme toggle, reset, Chrome-like window). Never port. |
+| — | `entrypoints/*/main.tsx`, `index.html`, `popup/useOpenTabs.ts`, `lib/fonts.ts` | not copied. Open tabs are seeded in `stage.tsx`. Tab titles/paths come from `index.html` (`PAGES` in `stage.tsx`). Fonts come from `next/font` (Inter as `--font-inter`; Geist Mono from the root layout). |
+
+The welcome and block pages use `min-h-screen`. Inside the frame,
+`only-blocker.css` remaps that to the frame's 1280×800 viewport (`.ob-viewport`,
+`--ob-vh`) so the files stay verbatim. Craft-only; don't port.
 
 ---
 
 ## Current state (snapshot)
 
-Matches baseline `f1d4b1e` exactly. No popup UI changes yet.
+Matches baseline `f1d4b1e` exactly. No UI changes yet.
+
+### Popup
 
 **Frame:** `<main>` is 360px wide, `bg-ground text-fg font-sans`. Dark by
 default; the light theme comes from `data-theme="light"` on the `.only-blocker` wrapper.
@@ -73,6 +81,25 @@ default; the light theme comes from `data-theme="light"` on the `.only-blocker` 
 - Pill variants: Blocking (outline + dot), Paused, In session (accent), Strict until X (strict red).
 - Pill menu: Pause blocking / Strict for 1 hour / 4 hours / until midnight.
 
+### Welcome page (`welcome.html`, opens on install)
+Full-page, `bg-ground`, fades in (250ms); the content block does `fade-up` (400ms).
+- Header (absolute, `px-8 py-6`): Brand 24px with "Only Blocker" on the left. Right: 12px fg-2 "Pin it from the puzzle icon so it's one click away." (max-w 220, right-aligned).
+- Centered column, max-w 720: 11px "WELCOME" (fg-3, tracking 0.18em) → 64/68px semibold h1 "Block the sites that / steal your time." (tracking -0.04em) → 18px fg-2 "No shame, just space."
+- Form (max-w 560): 13px label "Start with the one that takes the most right now." Then a 46px input (placeholder "youtube.com", line border, accent on focus) and a 46px accent "Add" button, which becomes "Added" (60% opacity) on success. Error: "Try a full domain, like youtube.com".
+- Footer (12px fg-3): "Everything stays on this device. No account, no tracking." on the left and "Takes ten seconds." on the right.
+
+### Block page (`block.html`, shown on a blocked site)
+Same shell and animations as the welcome page.
+- Header: Brand 22px. On the right during a session: an accent pill with a dot, "Focus ends in MM : SS" (live).
+- Column: 11px "BLOCKED · X.COM" → 64px h1 "What did you come / here to do?" → an underline input (18px, "Type it out...", accent bottom border on focus).
+  - Saved intent shows as clickable text; clicking it moves the text back into the input to edit.
+- Hint (12px fg-3), which changes with intent/session:
+  - "Press Enter to save. We'll keep it until you clear it."
+  - "Press Enter. We'll hold onto it until the session ends."
+  - "Saved. Click to edit."
+  - "Saved for this session. Click to edit."
+- Footer: left, when tryCount > 0, a 28px mono ordinal ("1st") + 13px fg-2 "time you've tried x.com today."; right, 12px fg-3 "Edit blocklist".
+
 **Copy voice:** calm, plain, short. No emoji, no productivity clichés.
 
 ---
@@ -88,6 +115,15 @@ Files: craft paths → extension paths
 What: the visible change (before → after, with exact values/copy)
 Why: one line
 ```
+
+### 2026-12-02: Welcome + block pages added to the stage
+Port: no (craft-only)
+Files: `welcome/App.tsx`, `block/App.tsx` (copies, adapted as in the file map), `browser-frame.tsx`, `stage.tsx`, `only-blocker.css` (`.ob-viewport` rule)
+What: Copied the welcome and block pages from `f1d4b1e` with no visual changes. The bar now has a Popup / Welcome / Blocked page switch.
+- Welcome scene: Welcome.
+- Block scenes: First try (x.com, no session), In session (youtube.com, 3rd, countdown pill), Intent saved (reddit.com, 4th, session + saved intent).
+- Pages render in a Chrome-like window: tab strip, omnibox `chrome-extension://<id>/welcome.html|block.html`, 1280×800 viewport (store screenshot size), scaled down to fit the screen.
+Why: These surfaces are store screenshots too, and they're up for enhancement alongside the popup.
 
 ### 2026-12-02: Stage reset button
 Port: no (craft-only)

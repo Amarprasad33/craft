@@ -105,3 +105,9 @@
     transform: translateY(0);
   }
 }
+
+/* Full-page surfaces (welcome, block) use min-h-screen. Inside the stage's
+   browser frame, "screen" means the frame's viewport, not the window. */
+.only-blocker.ob-viewport .min-h-screen {
+  min-height: var(--ob-vh);
+}
