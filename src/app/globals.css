@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./blocker-ui/only-blocker.css";
 
 @theme inline {
   --color-background: #0a0a0a;
