@@ -166,6 +166,13 @@ export function BlockerStage() {
             >
               {theme === "dark" ? "Light" : "Dark"}
             </button>
+            {/* Same look as the popup's Resume button; remounts the scene with a fresh seed. */}
+            <button
+              onClick={() => setNonce((n) => n + 1)}
+              className="ml-1 h-7 shrink-0 rounded-[8px] border-0 bg-raised px-3 font-medium text-fg transition-all hover:brightness-110"
+            >
+              Reset
+            </button>
           </div>
         </div>
       )}
