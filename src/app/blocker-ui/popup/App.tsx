@@ -84,6 +84,7 @@ function App({
       ) : store.sessionActive && store.session ? (
         <SessionView
           session={store.session}
+          intent={store.intent}
           blocklist={store.blocklist}
           openTabs={openTabs}
           confirmingStop={confirmingStop}

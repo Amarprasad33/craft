@@ -47,11 +47,17 @@ const PAGES = {
   block: { title: "Blocked · Only Blocker", path: "block.html" },
 };
 
+// `tryDomain` is set when the welcome page's "Try it" jumps to the block page.
+type SceneCtx = {
+  tryDomain: string | null;
+  onTry: (domain: string) => void;
+};
+
 type Scene = {
   id: string;
   label: string;
   surface: Surface;
-  render: () => ReactNode;
+  render: (ctx: SceneCtx) => ReactNode;
 };
 
 const base = {
@@ -81,8 +87,17 @@ const popup = (
 const block = (
   id: string,
   label: string,
-  seed: () => ComponentProps<typeof BlockApp>["seed"],
-): Scene => ({ id, label, surface: "block", render: () => <BlockApp seed={seed()} /> });
+  seed: (ctx: SceneCtx) => ComponentProps<typeof BlockApp>["seed"],
+): Scene => ({ id, label, surface: "block", render: (ctx) => <BlockApp seed={seed(ctx)} /> });
+
+const welcome = (id: string, label: string, initialAdded: string | null): Scene => ({
+  id,
+  label,
+  surface: "welcome",
+  render: (ctx) => (
+    <WelcomeApp openTabs={OPEN_TABS} initialAdded={initialAdded} onTry={ctx.onTry} />
+  ),
+});
 
 const SCENES: Scene[] = [
   popup("empty", "Empty", () => ({ seed: { ...base, blocklist: [] } })),
@@ -92,7 +107,9 @@ const SCENES: Scene[] = [
   popup("strict", "Strict", () => ({
     seed: { ...base, strict: { startedAt: Date.now(), until: Date.now() + 4 * 60 * MIN } },
   })),
-  popup("session", "Session", () => ({ seed: { ...base, session: runningSession() } })),
+  popup("session", "Session", () => ({
+    seed: { ...base, session: runningSession(), intent: "Reply to the design review thread" },
+  })),
   popup("stop", "Stop confirm", () => ({
     seed: { ...base, session: runningSession() },
     initialConfirmingStop: true,
@@ -105,25 +122,36 @@ const SCENES: Scene[] = [
   }),
   popup("schedules", "Schedules", () => ({ seed: base, initialTab: "schedules" })),
 
-  { id: "welcome", label: "Welcome", surface: "welcome", render: () => <WelcomeApp /> },
+  welcome("welcome", "Step 1", null),
+  welcome("welcome-added", "Step 2", "youtube.com"),
 
-  block("blocked", "First try", () => ({
+  block("blocked", "First visit", (ctx) => ({
     session: null,
-    domain: "x.com",
+    strict: null,
+    domain: ctx.tryDomain ?? "x.com",
     tryCount: 1,
     savedIntent: null,
   })),
   block("blocked-session", "In session", () => ({
     session: runningSession(),
+    strict: null,
     domain: "youtube.com",
     tryCount: 3,
     savedIntent: null,
   })),
   block("blocked-intent", "Intent saved", () => ({
     session: runningSession(),
+    strict: null,
     domain: "reddit.com",
     tryCount: 4,
     savedIntent: "Reply to the design review thread",
+  })),
+  block("blocked-strict", "Strict", () => ({
+    session: null,
+    strict: { startedAt: Date.now(), until: Date.now() + 3 * 60 * MIN },
+    domain: "instagram.com",
+    tryCount: 2,
+    savedIntent: null,
   })),
 ];
 
@@ -137,6 +165,7 @@ export function BlockerStage() {
   const [theme, setTheme] = useState<Theme>("dark");
   const [nonce, setNonce] = useState(0);
   const [controls, setControls] = useState(true);
+  const [tryDomain, setTryDomain] = useState<string | null>(null);
 
   // Seeds use Date.now(), so surfaces only render after mount.
   useEffect(() => {
@@ -166,14 +195,20 @@ export function BlockerStage() {
   const scene = SCENES.find((s) => s.id === sceneId);
   const surface = scene?.surface ?? "popup";
 
-  const pick = (id: string) => {
+  const pick = (id: string, fromTry: string | null = null) => {
     setSceneId(id);
+    setTryDomain(fromTry);
     setNonce((n) => n + 1);
+  };
+
+  const ctx: SceneCtx = {
+    tryDomain,
+    onTry: (domain) => pick("blocked", domain),
   };
 
   const content = scene ? (
     <div key={`${scene.id}-${nonce}`} className="contents">
-      {scene.render()}
+      {scene.render(ctx)}
     </div>
   ) : null;
 

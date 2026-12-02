@@ -33,6 +33,10 @@ export const STORAGE_KEYS = {
   sessionIntent: 'sessionIntent',
 } as const;
 
+// Answer to the block page's "What did you sit down to do?". Lives until the
+// running session ends, or until the end of the day it was written.
+export type Intent = { text: string; date: string };
+
 export type DailyCount = { date: string; count: number };
 export type DailyCounts = Record<string, DailyCount>;
 
@@ -43,7 +47,7 @@ export type FullState = {
   strictMode: StrictMode | null;
   justCompleted: Session | null;
   dailyCounts: DailyCounts;
-  sessionIntent: string | null;
+  sessionIntent: Intent | null;
 };
 
 export type BlocklistState = FullState;
@@ -63,6 +67,17 @@ export function isStrictActive(
   strict: StrictMode | null | undefined,
 ): strict is StrictMode {
   return !!strict && strict.until > Date.now();
+}
+
+// The intent to show right now, or null if it has expired. Accepts the old
+// plain-string format (pre-Intent) and treats it as session-only.
+export function activeIntentText(
+  intent: Intent | string | null | undefined,
+  sessionActive: boolean,
+): string | null {
+  if (!intent) return null;
+  if (typeof intent === 'string') return sessionActive ? intent : null;
+  return sessionActive || intent.date === todayKey() ? intent.text : null;
 }
 
 export function formatTimeRemaining(ms: number): string {

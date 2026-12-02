@@ -15,6 +15,7 @@ export type BlockerStore = {
   session: Session | null;
   strict: StrictMode | null;
   justCompleted: Session | null;
+  intent: string | null;
   sessionActive: boolean;
   strictActive: boolean;
   addSite: (input: string) => Promise<string | null>;
@@ -33,6 +34,7 @@ export type StoreSeed = {
   session: Session | null;
   strict: StrictMode | null;
   justCompleted: Session | null;
+  intent?: string | null;
 };
 
 // In-memory stand-in for the extension's chrome.storage-backed store.
@@ -45,6 +47,8 @@ export function useBlockerStore(seed: StoreSeed): BlockerStore {
   const [justCompleted, setJustCompleted] = useState<Session | null>(
     seed.justCompleted,
   );
+  // What the user wrote on the block page ("What did you sit down to do?").
+  const [intent, setIntent] = useState<string | null>(seed.intent ?? null);
 
   // The background worker moves an ended session into justCompleted.
   useEffect(() => {
@@ -53,6 +57,7 @@ export function useBlockerStore(seed: StoreSeed): BlockerStore {
       () => {
         setJustCompleted(session);
         setSession(null);
+        setIntent(null);
       },
       Math.max(0, session.endsAt - Date.now()),
     );
@@ -103,8 +108,11 @@ export function useBlockerStore(seed: StoreSeed): BlockerStore {
     setJustCompleted(null);
   };
 
+  // Extension: also remove STORAGE_KEYS.sessionIntent here (a stopped
+  // session ends the intent, same as the alarm does).
   const stopSession = async () => {
     setSession(null);
+    setIntent(null);
   };
 
   const dismissDone = async () => {
@@ -117,6 +125,7 @@ export function useBlockerStore(seed: StoreSeed): BlockerStore {
     session,
     strict,
     justCompleted,
+    intent,
     sessionActive,
     strictActive,
     addSite,

@@ -8,6 +8,7 @@ import type { OpenTab } from '../types';
 
 export function SessionView(props: {
   session: Session;
+  intent: string | null;
   blocklist: string[];
   openTabs: OpenTab[];
   confirmingStop: boolean;
@@ -33,6 +34,11 @@ export function SessionView(props: {
       <div className="text-[13px] text-fg-2">
         Blocking until {formatShortTime(props.session.endsAt)}
       </div>
+      {props.intent && (
+        <div className="mt-3 max-w-[300px] text-center text-[13px] leading-[18px] text-fg line-clamp-2 break-words">
+          {props.intent}
+        </div>
+      )}
       <div className="w-full mt-5 h-[2px] bg-line rounded-pill overflow-hidden">
         <div
           className="h-full bg-accent transition-[width] duration-700"
