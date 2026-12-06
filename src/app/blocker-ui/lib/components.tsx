@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 
 /* ---------- Tapered app icon ---------- */
-/* Four white wedges tapering toward an orange ember square.
+/* Four white wedges tapering toward an ember square.
    "Small cut" variant (≤32px) thickens wedges and enlarges the core
    so the shape doesn't break up at toolbar scale. */
 
@@ -100,7 +100,7 @@ export function Logo({
   return (
     <span
       style={style}
-      className={`inline-flex items-center justify-center shrink-0 border border-line ${className}`}
+      className={`inline-flex items-center justify-center shrink-0 border border-logo-edge ${className}`}
       aria-hidden="true"
     >
       <TaperedGlyph size={glyphSize} smallCut={smallCut} />
@@ -131,16 +131,18 @@ export function Brand({
 export function LetterAvatar({
   domain,
   size = 18,
+  className = '',
 }: {
   domain: string;
   size?: number;
+  className?: string;
 }) {
   const style: CSSProperties = { width: size, height: size };
   const letter = domain.charAt(0).toLowerCase();
   return (
     <span
       style={style}
-      className="inline-flex items-center justify-center rounded-xs bg-raised text-fg-3 font-mono text-[10px] shrink-0"
+      className={`inline-flex items-center justify-center rounded-xs bg-raised text-fg-3 font-mono text-[10px] shrink-0 ${className}`}
       aria-hidden="true"
     >
       {letter}
@@ -149,9 +151,24 @@ export function LetterAvatar({
 }
 
 /* ---------- Favicon with layered fallbacks ---------- */
-// Tries sources in order: live tab icon → Google s2 → letter avatar.
-// Each failed source triggers onError, advancing to the next.
-function googleS2Url(domain: string, size: number): string {
+// Tries sources in order: live tab icon → Chrome's local favicon cache →
+// letter avatar. Each failed source triggers onError, advancing to the next.
+//
+// The blocklist never leaves the device: inside the extension, icons come from
+// Chrome's `_favicon` endpoint (needs the "favicon" permission), which reads
+// the local cache with no network request. Outside the extension (the craft
+// stage, where there is no cache) it falls back to Google's s2 service so
+// captures show real icons; the extension never takes that branch.
+type ChromeRuntime = { runtime?: { id?: string; getURL: (path: string) => string } };
+
+function faviconUrl(domain: string, size: number): string {
+  const chromeApi = (globalThis as { chrome?: ChromeRuntime }).chrome;
+  if (chromeApi?.runtime?.id) {
+    const url = new URL(chromeApi.runtime.getURL('/_favicon/'));
+    url.searchParams.set('pageUrl', `https://${domain}`);
+    url.searchParams.set('size', String(size));
+    return url.toString();
+  }
   return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`;
 }
 
@@ -159,17 +176,21 @@ export function SiteFavicon({
   domain,
   size = 18,
   tabIconUrl,
+  className = '',
 }: {
   domain: string;
   size?: number;
   tabIconUrl?: string;
+  className?: string;
 }) {
   const sources: string[] = [];
   if (tabIconUrl) sources.push(tabIconUrl);
-  sources.push(googleS2Url(domain, size * 2));
+  sources.push(faviconUrl(domain, size * 2));
 
   const [idx, setIdx] = useState(0);
-  if (idx >= sources.length) return <LetterAvatar domain={domain} size={size} />;
+  if (idx >= sources.length) {
+    return <LetterAvatar domain={domain} size={size} className={className} />;
+  }
 
   return (
     <img
@@ -179,7 +200,7 @@ export function SiteFavicon({
       width={size}
       height={size}
       onError={() => setIdx((i) => i + 1)}
-      className="rounded-xs shrink-0 object-contain"
+      className={`rounded-xs shrink-0 object-contain ${className}`}
       aria-hidden="true"
     />
   );
@@ -321,6 +342,46 @@ export function ArrowUpRightIcon({ size = 14 }: { size?: number }) {
     >
       <path d="M7 7h10v10" />
       <path d="M7 17 17 7" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+export function CoffeeIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="M10 2v2" />
+      <path d="M14 2v2" />
+      <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" />
     </svg>
   );
 }

@@ -19,8 +19,13 @@ changed, *why*, and *what the extension needs beyond copying files*.
 ## Sync status
 
 - Baseline: extension commit `f1d4b1e` ("favicon fix for blocked list"), copied 2026-12-02.
-- Last ported entry: **none**.
-- Pending `Port: yes` entries: **#04 to #19**.
+- **#04–#19: ported into the extension working tree, NOT committed.** Checked 2026-12-07:
+  - All 11 extension files match the craft copies, apart from the planned `chrome.*` adaptations.
+  - `npm run compile` passes.
+  - Extension `HEAD` is still `71c997f font changes` (one ahead of `origin/main`). The port sits uncommitted in the working tree.
+  - **Porting agent: run `git status` in the extension first. If those 11 files are still modified, commit them as "Port UI-STATE #04–#19" before starting #22.**
+- Last ported entry: **#19** (in the working tree, uncommitted).
+- Pending `Port: yes` entries: **#22 to #47** (the popup critique round, the v0.2 colours, the session field and Done recap, then the preset centring fix). Start with the port checklist below.
 
 ---
 
@@ -32,54 +37,127 @@ into `@/lib/...`.
 
 | craft (`src/app/blocker-ui/`) | extension | How to port |
 |---|---|---|
-| `popup/views/Header.tsx` | `entrypoints/popup/views/Header.tsx` | copy wholesale |
-| `popup/views/SitesView.tsx` | `entrypoints/popup/views/SitesView.tsx` | copy wholesale |
-| `popup/views/EmptyView.tsx` | `entrypoints/popup/views/EmptyView.tsx` | copy wholesale |
-| `popup/views/OpenTabsChips.tsx` | `entrypoints/popup/views/OpenTabsChips.tsx` | copy wholesale |
-| `popup/views/SessionViews.tsx` | `entrypoints/popup/views/SessionViews.tsx` | copy wholesale (has `intent` prop since #19) |
-| `popup/types.ts` | `entrypoints/popup/types.ts` | copy wholesale |
-| `lib/blocklist.ts` | `lib/blocklist.ts` | copy wholesale (has `Intent` + `activeIntentText` since #12) |
-| `lib/components.tsx` | `lib/components.tsx` | copy wholesale (wordmark size + 3 icons since #05) |
-| `popup/App.tsx` | `entrypoints/popup/App.tsx` | **adapted**: takes `seed`, `openTabs`, `initialTab`, `initialPillMenuOpen`, `initialConfirmingStop` as props instead of calling `useBlockerStore()` / `useOpenTabs()`. Port JSX/logic changes only, never the props. |
-| `popup/state.ts` | `entrypoints/popup/state.ts` | **replaced** by an in-memory mock with the same `BlockerStore` shape. Never copy it. Port rule changes by hand (see each entry's "Extension work"). |
-| `welcome/App.tsx` | `entrypoints/welcome/App.tsx` | **adapted**: craft-only props `openTabs`, `initialAdded`, `onTry`, plus no-op storage writes and buttons, each marked with an `// Extension:` comment. Port the JSX wholesale, then apply the comments (see #07–#11). |
-| `block/App.tsx` | `entrypoints/block/App.tsx` | **adapted**: takes `seed: BlockSeed` (`session`, `strict`, `domain`, `tryCount`, `savedIntent`) instead of loading from chrome. Storage writes and buttons are no-ops marked with `// Extension:` comments. Port the JSX wholesale, keep/extend the extension's data loading (see #12–#18). |
-| `only-blocker.css` | `assets/tailwind.css` | **adapted**: same token values. Colors are registered in `@theme`; radii, font and light theme are scoped to `.only-blocker` so craft's own pages aren't affected. Port token *values* only; keep the extension's `:root` / `prefers-color-scheme` structure. |
+| `popup/views/Header.tsx` | `entrypoints/popup/views/Header.tsx` | copy wholesale (rewritten in #25, #29, #39) |
+| `popup/views/SitesView.tsx` | `entrypoints/popup/views/SitesView.tsx` | copy wholesale (rewritten in #24, #31–#34) |
+| `popup/views/EmptyView.tsx` | `entrypoints/popup/views/EmptyView.tsx` | copy wholesale (#38) |
+| `popup/views/OpenTabsChips.tsx` | `entrypoints/popup/views/OpenTabsChips.tsx` | copy wholesale (#31, #41) |
+| `popup/views/SessionViews.tsx` | `entrypoints/popup/views/SessionViews.tsx` | copy wholesale (#35–#37) |
+| `popup/types.ts` | `entrypoints/popup/types.ts` | **don't copy.** The extension's file re-exports `OpenTab` from `@/lib/useOpenTabs`; keep that and just delete the `Tab` type line (#29). |
+| `lib/blocklist.ts` | `lib/blocklist.ts` | copy wholesale (new keys, types, helpers, presets, alarm names: #23, #25, #34, #35, #37) |
+| `lib/components.tsx` | `lib/components.tsx` | copy wholesale (local favicons, `className` props, `ChevronDownIcon`, `PlusIcon`: #22, #29, #35) |
+| `lib/badge.ts` | `lib/badge.ts` (new) | copy wholesale; the background worker calls `badgeFor` (#28) |
+| `popup/App.tsx` | `entrypoints/popup/App.tsx` | **adapted**: craft-only props `seed`, `openTabs`, `initialMenu`, `initialConfirmingStop`, `onBadge`. Port everything else (view logic, frame classes, crossfade, menu wiring, Done expiry, duration memory); keep `useBlockerStore()` and `useOpenTabs()` calls instead of the props, and drop the `onBadge` effect (the background sets the badge). |
+| `popup/state.ts` | `entrypoints/popup/state.ts` | **replaced** by an in-memory mock. Its `BlockerStore` type is the contract; implement it with chrome.storage (checklist item 5). Never copy the file. |
+| `welcome/App.tsx` | `entrypoints/welcome/App.tsx` | **adapted** (craft-only props `openTabs`, `initialAdded`, `onTry`; `// Extension:` comments). No changes this round. |
+| `block/App.tsx` | `entrypoints/block/App.tsx` | **adapted** (`seed: BlockSeed` instead of chrome loading; `// Extension:` comments). This round: pill classes and footer copy only (#40). |
+| `only-blocker.css` | `assets/tailwind.css` | **adapted**: same token values. Colors are registered in `@theme`; radii, font and light theme are scoped to `.only-blocker` so craft's own pages aren't affected. Port token *values* and keyframes; keep the extension's `:root` / `prefers-color-scheme` structure. |
 | `stage.tsx`, `page.tsx`, `browser-frame.tsx` | — | craft-only scaffolding. Never port. |
-| — | `entrypoints/*/main.tsx`, `*/index.html`, `popup/useOpenTabs.ts`, `lib/fonts.ts`, `background.ts` | not copied. Open tabs are seeded in `stage.tsx`. Tab titles/paths come from `index.html` (`PAGES` in `stage.tsx`). Fonts come from `next/font` (Inter as `--font-inter`; Geist Mono from the root layout). `background.ts` changes are described in entries (#17). |
+| — | `entrypoints/*/main.tsx`, `*/index.html`, `lib/useOpenTabs.ts`, `lib/fonts.ts`, `background.ts`, `wxt.config.ts` | not copied. Open tabs are seeded in `stage.tsx`. Fonts come from `next/font`. `background.ts` and `wxt.config.ts` changes are described in entries (#17, #22, #23, #28, #37). |
 
 The welcome and block pages use `min-h-screen`. Inside the frame,
 `only-blocker.css` remaps that to the frame's 1280×800 viewport (`.ob-viewport`,
 `--ob-vh`) so the page files stay portable. Craft-only; don't port.
 
-### Port checklist for #04–#19 (extension work that isn't a file copy)
+### Port checklist for #22–#47 (popup critique round, v0.2 colours, session field, Done recap, preset centring)
 
-Every item below is explained in its entry. Listed here so nothing is missed.
+Entries record what changed at the time. Where a newer entry changes the same value, **the newer entry wins**. In particular, #42 supersedes the colour values quoted in #04, #27, #28, #31, #33 and #34, and #46 supersedes #37's recap data and layout; "Current state" always shows the final values. Copying files wholesale already gives the final classes.
 
-1. `assets/tailwind.css`: fg-3 dark `#737373` → `#808080`; fg-3 light `#8A8A8A` → `#737373`, in **both** light blocks (the media query and `[data-theme='light']`). (#04)
-2. Copy `lib/components.tsx`, `lib/blocklist.ts`, `popup/views/SessionViews.tsx` wholesale. (#05, #12, #19)
-3. `background.ts`: don't count the reloads it triggers itself as visits. (#17)
-4. `background.ts`: nothing new for intents. The session-end alarm already removes `sessionIntent`.
-5. `entrypoints/popup/state.ts`: read `sessionIntent` through `activeIntentText`, expose `intent`, subscribe to changes, and have `stopSession` also remove `sessionIntent`. Pass `intent={store.intent}` to `SessionView` in `App.tsx`. (#19)
-6. `entrypoints/block/App.tsx`: load `strictMode` and listen for its changes. Load the intent through `activeIntentText`. Save as `{ text, date: todayKey() }`, clear = remove key, edit = no write until Save. Close tab via `chrome.tabs`. Edit blocklist fallback. (#12–#18)
-7. `entrypoints/welcome/App.tsx`: open tabs via `useOpenTabs()`, add/undo writes, `window.close()` on Done, plain link for "Try it". (#07–#11)
+Do these in order. Each item points at the entries that explain it.
+
+1. **Manifest** (`wxt.config.ts`): add `'favicon'` to `permissions`. (#22)
+2. **Tokens** (`assets/tailwind.css`). Final values are the v0.2 design's (#42). Apply them in `@theme` (dark) and in **both** light blocks (the media query and `[data-theme='light']`):
+   - fg-3: `#8C8C8C` / `#6B6B6B` (replaces #04's `#808080` / `#737373`).
+   - paused: `#E8C468` / `#7A5800`.
+   - New: `--color-on-paused` `#0A0A0A` / `#FFFFFF`.
+   - New: `--color-paused-tint` `rgba(232,196,104,.14)` / `rgba(232,196,104,.22)`.
+   - New: `--color-accent-tint` `rgba(163,184,255,.12)` / `rgba(47,79,204,.08)`.
+   - New: `--color-field` `#63636B` / `#8E8E96`.
+   - New: `--color-logo-edge` `#26262B` / `#0A0A0A`.
+   - Delete `--color-strict` from all three places. Nothing uses it any more.
+   - Add `@keyframes row-flash` (copy from `only-blocker.css`; it now animates from `var(--color-accent-tint)`).
+
+   (#26, #27, #32, #42, #43)
+3. **Copy wholesale:**
+   - `lib/blocklist.ts`, `lib/components.tsx`, `lib/badge.ts` (new).
+   - `popup/views/Header.tsx`, `SitesView.tsx`, `EmptyView.tsx`, `OpenTabsChips.tsx`, `SessionViews.tsx`.
+   - Rewrite imports to `@/lib/...`.
+   - In `entrypoints/popup/types.ts` delete `export type Tab = …`.
+4. **`entrypoints/popup/App.tsx`:** port from craft `popup/App.tsx`, minus the craft-only props (see file map). Delete `SchedulesPlaceholder` and the `ClockIcon` import. (#29, #30, #34, #37)
+5. **`entrypoints/popup/state.ts`:** implement the new `BlockerStore` with chrome.storage.
+   - **Read** on mount, and keep in sync via `onChanged`: `blocklist`, `pausedUntil`, `session`, `strictMode`, `justCompleted`, `sessionIntent`, `lastDuration`, `dailyCounts`, `focusToday`, `breakUntil`.
+   - **`ready`:** `false` until the first `get` resolves, then `true`.
+   - **Derived values:**
+     - `isPaused = isPauseActive(pausedUntil)`
+     - `lastDuration = stored ?? DURATION_PRESETS[0].minutes`
+     - `visitsToday` = `dailyCounts` entries whose `date === todayKey()`, mapped to `{ [domain]: count }`
+     - `intent = activeIntentText(sessionIntent, sessionActive)` (unchanged)
+     - `focusedTodayMinutes = focusedTodayMinutes(focusToday)` (#46)
+     - `breakActive = isBreakActive(breakUntil)`; expose `breakUntil` (#46)
+   - **Actions:**
+     - `addSite` / `addDomainDirect`: **prepend**, `[domain, ...blocklist]`. (#32)
+     - `restoreSite(domain, index)`: splice back in at `index` if absent. (#32)
+     - `pauseFor(ms)`: no-op during a session or strict; else set `pausedUntil = Date.now() + ms`. (#23)
+     - `resume()`: remove `pausedUntil`. (#23)
+     - `startStrict(ms)`: no-op if the blocklist is empty; set `strictMode = { startedAt: now, until: strictUntil(ms) }` and remove `pausedUntil`. (#25)
+     - `startSession(min)`: set the session; set `justCompleted: null`, `sessionVisits: {}`, `lastDuration: min`; remove `pausedUntil` and `breakUntil`. (#24, #34, #46)
+     - `stopSession()`: add the minutes it ran (`floor((now - session.startedAt) / 60000)`) to today's `focusToday`, starting a new `{ date: todayKey(), minutes }` if the stored date isn't today; then remove `session`, `sessionIntent`, `sessionVisits`. (#46)
+     - `setLastDuration(min)`: set `lastDuration`. (#34)
+     - `dismissDone()`: remove `justCompleted` **and** `breakUntil`. (#46)
+     - `startBreak()`: set `breakUntil = Date.now() + BREAK_MS` (5 min). Blocking is untouched. (#46)
+   - Remove every use of `isPaused` / `setPaused` / `STORAGE_KEYS.isPaused`.
+6. **`entrypoints/background.ts`:**
+   - **Pause** (#23):
+     - Use `shouldBlock = sessionActive || strictActive || !isPauseActive(stored.pausedUntil)` in both `syncRules` and `onBeforeNavigate` (read `pausedUntil` instead of `isPaused`).
+     - In `syncAlarms`, also clear/create `ALARM_NAMES.pauseEnd` at `pausedUntil`. On that alarm, remove `pausedUntil`; `onChanged` then re-syncs rules.
+     - In `onChanged`, also call `syncAlarms()` when `pausedUntil` changes.
+   - **Session recap** (#37, data shape from #46):
+     - In `onBeforeNavigate`, after the `selfReloads` early return, if a session is active, increment `sessionVisits[matched]`. It's a map, not a number.
+     - On `ALARM_NAMES.sessionEnd`:
+       - Set `justCompleted = { ...session, intent: activeIntentText(sessionIntent, true), blockedBySite: sessionVisits ?? {} }`.
+       - Add `session.durationMinutes` to today's `focusToday` (new `{ date: todayKey(), minutes }` if the stored date isn't today).
+       - Then remove `session`, `sessionIntent`, `sessionVisits`.
+     - Break: no alarm needed. `breakUntil` is only a countdown, and blocking stays on.
+   - **Badge** (#28):
+     - Add `updateBadge()`, which reads `blocklist`, `session`, `strictMode`, `pausedUntil` and calls `badgeFor`.
+     - It then calls `chrome.action.setBadgeText({ text: badge?.text ?? '' })`, plus `setBadgeBackgroundColor({ color: badge.background })` and `setBadgeTextColor({ color: badge.color })` when there is a badge.
+     - Call it from `onInstalled`, `onStartup`, every `onChanged`, and the `ALARM_NAMES.badgeTick` alarm.
+     - Create `badgeTick` with `periodInMinutes: 1` whenever a session, strict or pause is active; clear it otherwise (do this in `syncAlarms`).
+   - **Legacy:** on install/update, `chrome.storage.local.remove('isPaused')`. Pre-launch, so no migration of old pauses is needed.
+7. **`entrypoints/block/App.tsx`:** apply #40 (three pill class strings and two footer strings).
+8. **Check:** `npm run compile`. Then load the unpacked build and walk every state from "Stage scenes" below, plus: pause end in real time, badge countdown, adding a site mid-session, the undo toast, and the Done screen disappearing 10 minutes after a session.
 
 ---
 
 ## Current state (snapshot)
 
-Baseline `f1d4b1e` plus #04–#19.
+Baseline `f1d4b1e` plus #04–#41.
 
 ### Shared
 
 **Tokens** (dark / light):
+All colour values match the v0.2 design (#42).
 - ground `#0A0A0A` / `#FFFFFF`, surface `#141414` / `#F5F5F5`, raised `#1C1C1C` / `#EDEDED`, line `#232323` / `#E6E6E6`
-- fg `#FAFAFA` / `#0A0A0A`, fg-2 `#A3A3A3` / `#525252`, **fg-3 `#808080` / `#737373`** (#04), fg-disabled `#454545` / `#C7C7C7`
-- accent `#A3B8FF` / `#2F4FCC`, on-accent `#0A0A0A` / `#FFFFFF`, paused `#A3A3A3` / `#6B6B6B`, strict `#F2555A` / `#C62828`, done `#4FBF7F` / `#1F8A50`, error `#F27272` (both)
+- field (input border at rest) `#63636B` / `#8E8E96`, logo-edge `#26262B` / `#0A0A0A`
+- fg `#FAFAFA` / `#0A0A0A`, fg-2 `#A3A3A3` / `#525252`, fg-3 `#8C8C8C` / `#6B6B6B`, fg-disabled `#454545` / `#C7C7C7`
+- accent `#A3B8FF` / `#2F4FCC`, on-accent `#0A0A0A` / `#FFFFFF`, accent-tint `rgba(163,184,255,.12)` / `rgba(47,79,204,.08)`
+- paused `#E8C468` / `#7A5800`, on-paused `#0A0A0A` / `#FFFFFF`, paused-tint `rgba(232,196,104,.14)` / `rgba(232,196,104,.22)`
+- done `#4FBF7F` / `#1F8A50`, error `#F27272` (both)
+- **No strict token** (#26). Strict uses `bg-fg text-ground` (the inverted "locked in" look).
 - radii xs 4 / sm 6 / md 8 / lg 12 / pill 9999; ease `--ease-out-custom: cubic-bezier(0.22, 0.61, 0.36, 1)`
 - fonts: Inter 400/500/600 (sans, `cv11` + `ss01`), Geist Mono (timer, duration presets, counts, step numbers)
+- keyframes: `fade-in`, `fade-up`, `slide-down`, `row-flash` (#32)
 
-**Contrast on ground (dark):** fg 19.0:1, fg-2 8.8:1, fg-3 5.0:1. Light: fg-2 8.1:1, fg-3 4.74:1 on white.
+**Contrast (dark, on ground):** fg 19.0:1, fg-2 8.8:1, fg-3 5.9:1, paused 11.8:1, field 3.3:1.
+**Contrast (light, on white):** fg-2 8.1:1, fg-3 5.3:1, field 3.25:1; paused 5.8:1 on its banner tint.
+**Resume button:**
+- Against the banner: 9.2:1 dark, 5.2:1 light.
+- Its own label: 11.8:1 dark, 6.5:1 light.
+
+**Status pill** (popup header and block page header share these looks; 24px tall, `px-2.5`, 11px medium, 11px icon):
+- Blocking: `border-line` outline, fg text, 5px **accent** dot. In the popup only, it adds a 12px **fg-2** chevron and opens the menu.
+- In session: `bg-accent-tint text-accent`, lock. The block page adds " · 17:34".
+- Strict: `bg-fg text-ground`, lock, "Strict until 6pm".
+- Paused (popup only): `bg-paused-tint text-paused`, pause icon, "Paused · 12:40" (live, `tabular-nums`).
 
 **Full-page shell** (welcome + block, identical):
 - `<main>`: `min-h-screen bg-ground text-fg font-sans relative overflow-hidden`, fades in 250ms with `--ease-out-custom`.
@@ -87,29 +165,112 @@ Baseline `f1d4b1e` plus #04–#19.
 - Column: `w-full max-w-[560px]`, centered both ways, `fade-up` 400ms with `--ease-out-custom`.
 - State swaps inside the column (step 1↔2, ask↔saved) `fade-up` 300ms. They don't animate on first render.
 - Every animation has `motion-reduce:animate-none`.
-- Type scale: 12 (eyebrows, hints, footer) / 14 (labels, buttons, body) / 18 (subline, input text) / 64 (h1). The block page adds 40 for the saved intent.
-- Form pattern (same on both pages): 52px input (`bg-surface`, 18px text, `px-4`, `rounded-md`, `border-line`, `focus:border-accent`, error → `border-error`), plus a 52px primary button beside it (`px-5`, 14px medium). The button is accent when there's text, and disabled-looking when empty (`bg-surface text-fg-disabled border border-line cursor-not-allowed`, the same look as the popup's disabled Start focus).
+- Type scale: 12 (eyebrows, hints, footer) / 14 (labels, buttons, body) / 18 (subline, input text) / 64 (h1). The block page adds 40 for the saved intent, and 11 for its pill (shared with the popup).
+- Form pattern (same on both pages): 52px input (`bg-surface`, 18px text, `px-4`, `rounded-md`, `border-field`, `focus:border-accent`, error → `border-error`), plus a 52px primary button beside it (`px-5`, 14px medium). The button is accent when there's text, and disabled-looking when empty (`bg-surface text-fg-disabled border border-line cursor-not-allowed`).
 
 ### Popup
 
-**Frame:** `<main>` is 360px wide, `bg-ground text-fg font-sans`. Dark by
-default; the light theme comes from `data-theme="light"` on the `.only-blocker` wrapper.
+**Frame** (#30):
+- `<main>`: `relative w-[360px] min-h-[440px] max-h-[600px] flex flex-col`.
+- Measured heights: Sites 469, Paused 518, Strict 510, Session / Stop / Done / Empty 440, 10 sites 600 (cap). Before this round they ranged from 209 to 611.
+- Only the blocked list scrolls; the popup itself never does.
+- Nothing renders until storage has loaded (`ready`).
+- When the view changes it fades in (180ms); the popup's first paint doesn't animate.
+
+**Type scale** (#38): 11 (eyebrows, pills, meta, chips, hints, errors) / 13 (body, buttons, rows, menu items, inputs) / 24 (headlines) / 56 (timer).
+- Eyebrows are 11px uppercase, tracking 0.14em, semibold.
+- The 14px wordmark is part of the logo lockup, not the scale.
+
+**Header** (#29):
+- A fixed 52px row (53 with its border): Brand 22px with the wordmark on the left, status pill on the right.
+- The pill's wrapper is `flex`, so pills never shift the row.
+- No tabs.
+- No pill when the blocklist is empty and nothing is running.
+
+**Menu** (from the Blocking pill; #25, #39):
+- `w-[248px]` card at `top-[46px] right-3`, `bg-raised border-line rounded-md`, slide-down 120ms.
+- Group "LOCK IN" (11px label), rows with a lock icon, 32px tall, 13px:
+  - "1 hour" — meta "until 2am"
+  - "4 hours" — meta "until 5am"
+  - "Until midnight" — meta is how long that really is, e.g. "6h 13m" (or "22h 59m" after midnight)
+- Clicking a strict row opens the confirm step inside the card:
+  - "Lock until 5am?" (13px medium)
+  - "No pausing and no removing sites for 4h. You can still add sites." (11px fg-2)
+  - Buttons: [Lock it] (`bg-fg text-ground`, 32px) and Cancel (text). Cancel or Esc goes back to the list.
+- Divider, then group "TAKE A BREAK", rows with a pause icon:
+  - "5 minutes" / "15 minutes" / "30 minutes" — meta "until 1:05am"
+  - Clicking pauses immediately.
+- Keyboard: focus lands on the first item; ↑/↓ cycle; Esc closes and refocuses the pill. Roles: `menu` / `menuitem`. Clicking outside closes.
 
 **Views** (App picks the first that applies):
-1. Schedules tab: "coming next" placeholder (clock icon, two lines of copy).
-2. Session running (`SessionView`): "FOCUS · N MIN" label, 56px mono `MM : SS` countdown, "Blocking until h:mmam".
-   - If an intent is saved: a 13px fg line under that (max-w 300, centered, clamped to 2 lines) (#19).
-   - Then a 2px accent progress bar, and a footer: avatar row + "N sites blocked" + "Pause is off", then a text "Stop session" button.
-   - Stop confirm: "Stop now? **N minutes** were still yours." plus [Keep going (accent)] [Stop session (raised)].
-3. Session done (`SessionDoneView`): green dot + "SESSION DONE · time", 30px "N minutes back.", [Another N (accent)] [Done (raised)].
-4. Empty (`EmptyView`): 20px "Add the site that / steals your time.", an input with an accent border and an Add button, "From your open tabs" chips, and the footer "Focus sessions unlock after your first site."
-5. Sites (`SitesView`), top to bottom: Paused banner (if paused) → Focus row (25/50/90 mono presets + "Start focus", "until h:mm") → Add site form → "From open tabs" chips → Blocked list (favicon + domain; × on hover, lock when strict) → strict footer note (if strict).
+1. **Session** (`SessionView`; #35, #36), vertically centered:
+   - "FOCUS · 25 MIN" eyebrow.
+   - 56px mono timer "17:37".
+   - 13px fg-2 "Blocking until 1:18am. No pausing."
+   - Optional 13px fg intent line (max-w 300, 2-line clamp).
+   - 2px accent progress bar.
+   - Card (`bg-surface rounded-md`, 44px, `px-3`): three 18px favicons (overlap 4px, `ring-2 ring-surface`) + 13px fg-2 "4 sites blocked". No button on it (#44).
+   - Field below it, always visible (`mt-3`, #44):
+     - 36px input "Add a site to this session..." (`bg-surface`, 13px, `px-3`, `rounded-md`, `border-field`, focus fg-2, no autofocus).
+     - 36px raised "Add" (`px-3.5`, 13px medium), gap 6px.
+     - 11px `text-error` below on error.
+     - On success the field clears and the card reads "Added x.com" for 2.5s.
+   - Text button "Stop session".
+   - **Stop confirm:** no divider. 13px "Stop now? **18 minutes** were still yours." + [Keep going (accent, focused)] [Stop session (raised)]. Esc keeps going.
+2. **Done** (`SessionDoneView`; #46, matches the v0.2 "Session done recap" board).
+   - **When it shows:** for 10 minutes after the session ends (`isDoneFresh`), or longer while a break is running; then it's cleared and Sites shows.
+   - **Layout:** top-aligned (`px-4 pt-6 pb-4`), actions pinned to the bottom.
+   - **Heading:**
+     - 6px `bg-done` dot + 11px uppercase fg-3 eyebrow "SESSION DONE · 3:10PM".
+     - 24/30px semibold "25 minutes back." (`mt-1.5`).
+   - **"While you worked" card** (`mt-4 px-3 py-2.5 rounded-[10px] bg-surface`):
+     - 11px uppercase eyebrow.
+     - Up to 3 rows (`h-8`): 16px favicon, 13px fg domain, 11px fg-3 "held off twice" / "held off once" / "held off 3 times". Sorted by count, most first.
+     - With no visits: 13px fg-2 "No visits to blocked sites."
+   - **Stats** (`mt-3 flex border-y border-line`), two halves split by `border-l border-line`, each `py-2.5` (right half `pl-3.5`):
+     - 24/30px mono total + 11px fg-3 "visits turned away".
+     - 24/30px mono "1h 15m" (`formatDurationShort`) + 11px fg-3 "focused today".
+   - **Actions** (gap 8, 40px tall, 13px medium):
+     - [☕ 5-min break] `bg-accent text-on-accent`, 14px `CoffeeIcon`. While a break runs, it becomes a `role="status"` chip `bg-accent-tint text-accent`, "☕ Break · 4:32" (live).
+     - [Another 25] `border border-line text-fg`, hover `bg-surface`.
+   - **Footnotes:**
+     - 11px fg-3 "Blocking stays on during the break." with a "Done" text button (fg-2) on the right.
+     - 11px fg-3 "This recap clears itself in 8 minutes." (live: the larger of the TTL left and the break left).
+3. **Empty** (`EmptyView`; #38):
+   - 24/30px "Add the site that / steals your time."
+   - 13px fg-2 "Start with one. You can add more any time."
+   - 38px input (`border-line`, focus accent, autofocused) + accent Add.
+   - Errors: 11px.
+   - "FROM OPEN TABS" eyebrow + up to 8 chips.
+   - Footer, pinned to the bottom with a gap of at least 24px: clock icon + 11px "Focus sessions unlock after your first site."
+4. **Sites** (`SitesView`; #24, #31–#34), top to bottom:
+   - **Paused banner** (if paused): `bg-paused-tint`; 13px "**Sites are open** until 1:13am." ("Sites are open" in `text-paused`, medium); button "Resume now" (`bg-paused text-on-paused`, 28px; #43).
+   - **Focus row:**
+     - "FOCUS" eyebrow + 11px "until 1:25am".
+     - Presets "25 min / 50 min / 90 min": 38px, `inline-flex items-center justify-center leading-none`. The label is one `inline-flex items-baseline gap-0.5` span holding a mono 13px number + 11px "min" at 80% opacity (inherits the button colour). The label is optically centred (#47).
+       - Selected: `border-accent bg-accent-tint text-accent`. Unselected: `border-line text-fg-2`.
+       - `aria-pressed`, `role="group"`.
+     - "Start focus" (accent, flex-1). It's never disabled; while paused it starts the session and ends the pause.
+     - The selected duration is remembered (`lastDuration`).
+   - **Blocked section** (fills the rest):
+     - "BLOCKED" eyebrow + mono count.
+     - 36px add form: input `border-field`, focus fg-2, no autofocus, + raised Add. 11px error below.
+     - Open-tab chips inline: "Open tabs" 11px label + up to 3 chips + "+N more" (expands to 8).
+     - The list (`flex-1 min-h-0 overflow-y-auto`, edge fade masks when there's more above/below).
+   - **Rows:**
+     - 40px: 16px favicon, 13px domain.
+     - Right side: 11px fg-3 "3 today" (blocked visits today). On hover or focus it swaps for the × button, which is `focus-visible`-reachable.
+     - No row hover fill.
+     - Strict: count + 13px lock, no ×.
+     - A new row appears at the top with a 1.2s `accent-tint` fade (`row-flash`).
+   - **Undo toast** after a removal: bottom of the popup, raised, 36px. "Removed youtube.com" + accent "Undo". 5s.
+   - **Strict note** (if strict): 11px fg-2 with lock, "Locked in. No pausing or removing sites."
 
-**Header:** Logo (22px) · Sites / Schedules tabs · status pill on the right.
-- Pill variants: Blocking (outline + dot), Paused, In session (accent), Strict until X (strict red).
-- Pill menu: Pause blocking / Strict for 1 hour / 4 hours / until midnight.
-
-(The popup hasn't had its own critique pass yet. Only #04 and #19 touch it.)
+**Toolbar badge** (#28; computed by `lib/badge.ts`):
+- Session: minutes left ("18"), `#A3B8FF` on `#0A0A0A`.
+- Strict: "4h" / "47m", `#FAFAFA` with `#0A0A0A` text.
+- Paused: "OFF", `#E8C468` with `#0A0A0A` text.
+- Otherwise: no badge.
 
 ### Welcome page (`welcome.html`, opens on install)
 
@@ -143,10 +304,10 @@ Two steps on one page. Header right slot is empty in step 1.
 
 ### Block page (`block.html`, shown on a blocked site)
 
-**Header right: status pill** (same looks as the popup header's pill, display-only):
-- Session: accent/12 bg, accent text, 11px lock, "In session · 17:34" (live, `m:ss` from `formatTimeRemaining`, `tabular-nums`).
-- Strict (no session): strict/10 bg, strict text, 11px lock, "Strict until 6pm".
-- Otherwise: `border-line` outline, fg text, 5px fg dot, "Blocking".
+**Header right: status pill** (display-only, no chevron; looks under "Status pill" above):
+- Session: "In session · 17:34" (live, `m:ss` from `formatTimeRemaining`, `tabular-nums`).
+- Strict (no session): inverted, "Strict until 6pm".
+- Otherwise: outline "Blocking".
 
 **Eyebrow** (12px uppercase fg-3 semibold, tracking 0.18em, mb-5): "BLOCKED · X.COM".
 - From the 3rd visit to that domain today: "BLOCKED · YOUTUBE.COM · 3RD VISIT TODAY".
@@ -170,9 +331,9 @@ Two steps on one page. Header right slot is empty in step 1.
 - Note (12px fg-3, mt-4): "Kept until your session ends." or "Kept for the rest of today."
 
 **Footer** (`px-8 py-6`, 12px):
-- Left, fg-2, depends on the block type:
-  - session: "Pause is off until your session ends at 1:05am."
-  - strict: "Pause and edits are off until 6pm."
+- Left, fg-2, depends on the block type (#40):
+  - session: "No pausing until your session ends at 1:05am."
+  - strict: "No pausing or removing sites until 6pm."
   - default: "Blocking stays on until you pause it."
 - Right: "Edit blocklist" (fg-3, hover fg). It opens the popup.
 
@@ -180,14 +341,35 @@ Two steps on one page. Header right slot is empty in step 1.
 
 ### Stage scenes (craft-only)
 
-- Popup: Empty, Sites, Paused, Pill menu, Strict, Session (with intent "Reply to the design review thread"), Stop confirm, Done, Schedules.
+- Popup: Empty, Sites, Long list (10 sites), Paused (12:40 left), Menu, Strict confirm, Strict, Session (with intent), Stop confirm, Done (25 min; x.com ×2, youtube.com ×1; 1h 15m today), Break (same, 4:32 left).
+  - A mock Chrome toolbar strip above the popup shows the live badge.
 - Welcome: Step 1, Step 2 (youtube.com added).
 - Blocked page:
   - First visit: x.com, 1st, always-on.
   - In session: youtube.com, 3rd.
   - Intent saved: reddit.com, 4th, session + intent.
   - Strict: instagram.com, 2nd, strict for 3h.
-- Welcome "Try it" jumps to Blocked page → First visit with the added domain.
+
+### Deferred (raised in the popup critique, deliberately not built)
+
+- **v0.2 layout and copy changes** (design artifact "Only Blocker v1", pages "Popup v0.2 — Dark" / "Popup v0.2 — Light & toolbar" / "Block page & Welcome — v0.2"). Only the colours were adopted (#42). Not yet built:
+  - "Your list" heading with "10 sites".
+  - A "Lock in with strict mode…" link under Focus, with "ends 3:35pm".
+  - A collapsed "Add from your open tabs (4) ›" row instead of inline chips.
+  - 36px rows with "3 visits today".
+  - A "+5 more · scroll" fade label.
+  - Strict pill copy "Locked until 6pm".
+  - Session pill "Focus · until 3:10pm" with a timer icon.
+  - Session card's second line "No pausing until 3:10pm" (craft keeps "No pausing." in the subline under the timer), and the session view's Stop button pinned to the bottom.
+  - The paused pill with a chevron (it opens a menu) and a two-line banner with a pause icon.
+  - 26px pills.
+  - "Starting a session ends the pause." under Focus.
+  - A darker `#111113` fill for the 52px full-page inputs.
+
+- **Break-end notification.** The 5-min break (#46) is an in-popup countdown only. Telling the user when it ends needs the `notifications` permission, which is out of scope before the Dec 14 submission.
+- **Extra friction for removing a site visited today.** That's a product call. The undo toast (#32) covers accidental removals.
+- **Exit animation for the menu.** It closes instantly; it would need presence handling.
+- **Letter avatar for never-visited sites.** Chrome's `_favicon` endpoint returns a generic globe for domains it has never cached, and it never errors. So the letter avatar fallback can't kick in for those sites (#22).
 
 ---
 
@@ -203,6 +385,431 @@ Before → After: exact values/copy
 Why: one line
 Extension work: anything beyond copying files (data, chrome APIs, background)
 ```
+
+### #47 · 2026-12-07 · Focus presets: label centred vertically
+Port: yes
+Files: `popup/views/SitesView.tsx` (`FocusRow`) → `entrypoints/popup/views/SitesView.tsx`
+Before → After:
+- **Before:** the preset button (`h-[38px] px-2.5 rounded-md border`) held two inline spans: a mono 13px number and an 11px "min". The button's own font is 16px with a 24px line height, so the browser built the line around that taller invisible strut. The smaller text sat on its baseline, about 2px below centre (reported by Amar).
+- **After:**
+  - The button adds `inline-flex items-center justify-center leading-none`.
+  - The label is wrapped in one `<span className="inline-flex items-baseline gap-0.5">`: the number (`font-mono text-[13px]`) and "min" (`text-[11px] opacity-80`). `ml-0.5` on "min" is replaced by the wrapper's `gap-0.5`.
+  - The pair centres as one unit and keeps a shared baseline.
+  - Checked at 3x: glyph centre within 1px of the button centre, level with "Start focus".
+Why: The labels looked dropped next to the centred "Start focus".
+
+### #46 · 2026-12-07 · Done: v0.2 recap ("While you worked", stats, 5-min break)
+Port: yes
+Source: design board `Pop-v02-Done-Dark` ("Popup v0.2 · Session done recap — Dark") in https://claude.ai/artifact/QBcteUZ3HB6LoCV1ygUYiR
+Files: `popup/views/SessionViews.tsx` (`SessionDoneView`, `heldOff`), `popup/App.tsx`, `lib/blocklist.ts`, `lib/components.tsx` (`CoffeeIcon`) → extension equivalents; `popup/state.ts` (contract); extension `background.ts`
+Before → After:
+- **Before (#37):**
+  - Vertically centered: dot + "SESSION DONE · time", 24px "N minutes back.".
+  - A card with "You sat down to" + intent and "Held off N visits to blocked sites.".
+  - [Another N] accent and [Done] raised.
+- **After** (matches the design; top-aligned `px-4 pt-6 pb-4`, actions pinned to the bottom with a `flex-1 min-h-4` spacer):
+  - Heading: 6px `bg-done` dot + 11px uppercase fg-3 "SESSION DONE · 3:10PM"; 24/30px "25 minutes back." (`mt-1.5`).
+  - Card `mt-4 px-3 py-2.5 rounded-[10px] bg-surface`:
+    - 11px uppercase "WHILE YOU WORKED".
+    - Up to `RECAP_ROWS` = 3 rows (`h-8 gap-2.5`): 16px favicon, 13px fg domain (truncates), 11px fg-3 `heldOff(n)`: "held off once" / "held off twice" / "held off N times". Sorted most first.
+    - With no visits: 13px fg-2 "No visits to blocked sites.".
+  - Stats row `mt-3 flex border-y border-line`, two halves:
+    - 24/30px Geist Mono total of the rows + 11px fg-3 "visits turned away" ("visit" when 1).
+    - `border-l border-line pl-3.5`: 24/30px mono `formatDurationShort(focusedTodayMinutes)` ("1h 15m") + 11px fg-3 "focused today".
+  - Actions (`gap-2`, 40px, `rounded-md`, 13px medium):
+    - "5-min break" with a 14px `CoffeeIcon`, `bg-accent text-on-accent`.
+    - "Another 25": `border border-line text-fg`, hover `bg-surface`. It replaces the accent "Another N".
+  - Footnotes, 11px fg-3:
+    - "Blocking stays on during the break." with "Done" (fg-2 text button) on the right (`mt-2`).
+    - "This recap clears itself in N minutes." (`mt-1`). N is live: the larger of the TTL left and the break left, minimum 1.
+  - The intent is no longer shown on this screen (the design has none). It's still carried in `justCompleted.intent`.
+- **Break:**
+  - "5-min break" calls `startBreak()`: `breakUntil = now + BREAK_MS` (5 min). Blocking stays on; it's a countdown, not a pause.
+  - While it runs, the button is replaced by a `role="status"` chip (`bg-accent-tint text-accent`, `tabular-nums`): "☕ Break · 4:32".
+  - The recap stays visible while the break runs, even past its 10-minute TTL (`doneVisible = doneFresh || (justCompleted && breakActive)` in App), and App ticks every second.
+  - When the break ends, the button returns.
+  - "Another 25" clears the break (`startSession`). "Done" clears the recap and the break (`dismissDone`).
+- **Data** (replaces #37's shape; #37 isn't ported yet, so port this one):
+  - `CompletedSession.blockedVisits?: number` → `blockedBySite?: Record<string, number>`.
+  - Storage `sessionVisits`: number → `Record<string, number>` (per domain, this session).
+  - New key `focusToday: FocusDay` (`{ date, minutes }`). Completed sessions add their full length; stopped sessions add the minutes they ran. Read through `focusedTodayMinutes(day)`, which is 0 if the date isn't today.
+  - New key `breakUntil` (epoch ms); `isBreakActive()`; `BREAK_MS`.
+  - Store gains `focusedTodayMinutes`, `breakUntil`, `breakActive`, `startBreak()`.
+  - `dismissDone` also clears `breakUntil`; `startSession` clears it too.
+Why: Amar asked for the Done screen to match the v0.2 recap design.
+Extension work: checklist steps 5 and 6 (store reads/actions, `onBeforeNavigate` per-domain count, session-end alarm writes `blockedBySite` and `focusToday`). No new permission: there's no break-end notification (see Deferred).
+
+### #45 · 2026-12-07 · Decision: the strict pill is white everywhere (no code change)
+Port: no (already covered by #26 and #40)
+What: v0.2 drew the block page's strict pill in red (`rgba(242,85,90,.12)` / `#F2555A`) while the popup's is white. Amar confirmed white, the popup's look. The block page keeps `bg-fg text-ground` (white on dark, black on light), and the red stays out. Removed from "Deferred".
+Why: One strict look across surfaces; red reads as an error.
+
+### #44 · 2026-12-07 · Session: the add-a-site field sits under the card, always visible
+Port: yes
+Source: design board `Pop-v02-Session-Dark` ("Popup v0.2 · In session — Dark")
+Files: `popup/views/SessionViews.tsx` (`SessionFooter`), `lib/components.tsx` (`PlusIcon` removed) → extension equivalents
+Before → After:
+- **Before (#35):** the summary card had a "+ Add" text button on its right. Clicking it swapped the card for a 32px form (`bg-ground`, `rounded-sm`), and Esc cancelled.
+- **After:**
+  - Card `w-full mt-5 flex items-center gap-2.5 h-11 px-3 rounded-md bg-surface`: icons + 13px fg-2 "4 sites blocked". No button.
+  - Below it (`mt-3`), always visible, gap 6px:
+    - 36px input "Add a site to this session..." (`bg-surface`, 13px, `px-3`, `rounded-md`, `border-field`, focus `border-fg-2`, error `border-error`).
+    - 36px raised "Add" (`px-3.5`, 13px medium).
+  - 11px `text-error` under it on error.
+  - On success the field clears and the card shows "Added x.com" for 2.5s.
+  - No autofocus and no Esc handling (nothing to cancel).
+  - `PlusIcon` (added in #35 for the old toggle) is removed from `lib/components.tsx`; nothing uses it.
+  - "Stop session" follows (`mt-3`).
+- Unchanged: the card's content, the subline "Blocking until … No pausing.", the session pill, and vertical centering. The design's other session differences are listed under "Deferred".
+Why: Amar asked for the field and Add button below the card, as in the design.
+
+### #43 · 2026-12-07 · Paused: the Resume button stands out from the banner
+Port: yes
+Files: `popup/views/SitesView.tsx` (`PausedBanner`) → `entrypoints/popup/views/SitesView.tsx`; tokens in `only-blocker.css` → `assets/tailwind.css` (`--color-on-paused`)
+Before → After: "Resume now" was `bg-raised text-fg`. That's `#1C1C1C` on the amber-tinted banner in dark (≈1.04:1 here, 1.10:1 in the v0.2 design) and `#EDEDED` on `#FAF2DE` in light (≈1.07:1), so it barely read as a button. The v0.2 design has the same problem. Now it's `bg-paused text-on-paused`, same size (28px, `px-3`, 13px medium) and `hover:brightness-110`:
+- Dark: `#E8C468` with `#0A0A0A` text. 9.2:1 against the banner; label 11.8:1.
+- Light: `#7A5800` with `#FFFFFF` text. 5.2:1 against the banner; label 6.5:1.
+Why: Reported by Amar while reviewing the paused state. Resuming blocking is the one important action in that state, so it gets the state's colour.
+
+### #42 · 2026-12-07 · Colours match the v0.2 design
+Port: yes
+Source: design artifact https://claude.ai/artifact/QBcteUZ3HB6LoCV1ygUYiR ("Only Blocker v1"), boards `Pop-v02-*` (Dark and Light) plus `Pop-v02-Toolbar`, `Block-v02-*`, `Welcome-v02-*`. Only colours were taken; v0.2 layout and copy changes are listed under "Deferred".
+Files: `only-blocker.css` → `assets/tailwind.css`; `lib/components.tsx` (`Logo` border); `lib/badge.ts`; `popup/views/Header.tsx`, `SitesView.tsx`, `SessionViews.tsx`, `EmptyView.tsx`; `welcome/App.tsx`, `block/App.tsx` → extension equivalents
+Before → After:
+- **Changed token values** (dark / light):
+  - fg-3: `#808080` / `#737373` → **`#8C8C8C` / `#6B6B6B`** (5.9:1 / 5.3:1).
+  - paused: `#E8B04A` / `#9A6300` → **`#E8C468` / `#7A5800`**.
+- **New tokens:**
+  - `--color-accent-tint`: `rgba(163,184,255,.12)` / `rgba(47,79,204,.08)`. Before, accent fills were `/12` in both themes.
+  - `--color-paused-tint`: `rgba(232,196,104,.14)` / `rgba(232,196,104,.22)`. Before: paused `/12` for the pill and `/8` for the banner.
+  - `--color-on-paused`: `#0A0A0A` / `#FFFFFF` (used by #43).
+  - `--color-field`: `#63636B` / `#8E8E96`, the input border at rest. 3.3:1 / 3.25:1, so fields pass the 3:1 non-text minimum without focus. Before they used `line` (`#232323` / `#E6E6E6`, ≈1.26:1).
+  - `--color-logo-edge`: `#26262B` / `#0A0A0A`. In light the logo tile no longer shows a grey edge.
+- **Unchanged:** ground, surface, raised, line, fg, fg-2, fg-disabled, accent, on-accent, done, error.
+- **Where they're used:**
+  - Session pill (popup + block page): `bg-[color:var(--color-accent)]/12 text-[color:var(--color-accent)]` → `bg-accent-tint text-accent`.
+  - Paused pill: `/12` paused → `bg-paused-tint text-paused`. Paused banner: `/8` → `bg-paused-tint`, emphasis `text-paused`.
+  - Blocking pill (popup + block page): dot `bg-fg` → **`bg-accent`**; chevron `text-fg-3` → `text-fg-2`.
+  - Selected focus preset: `border-fg-2 bg-raised text-fg` → **`border-accent bg-accent-tint text-accent`**. The "min" label becomes `opacity-80` (inherits the button colour) instead of `text-fg-3`.
+  - Inputs at rest: `border-line` → `border-field`. Applies to the Sites add field, the session add field, the Empty view, the welcome step-1 field and the block page field.
+    - Popup secondary fields (Sites add, session add) focus `fg-3` → `fg-2`, so focus is still visible against the brighter rest border.
+    - Empty / welcome / block keep `focus:border-accent`.
+  - `row-flash` keyframe starts from `var(--color-accent-tint)` (was `color-mix(accent 14%)`).
+  - `Logo`: `border-line` → `border-logo-edge`.
+  - Badge (`lib/badge.ts`): strict `#262626`/`#FAFAFA` → **`#FAFAFA`/`#0A0A0A`**; paused "OFF" `#E8B04A` → **`#E8C468`**. Session unchanged (`#A3B8FF`/`#0A0A0A`).
+- Kept on purpose (differs from the design):
+  - Input placeholder uses fg-3 in light (`#6B6B6B`) rather than the design's `#8C8C8C` (3.1:1 on `#F5F5F5`).
+  - Strict on the block page stays inverted (see Deferred).
+Why: Amar asked for the v0.2 Dark and Light colours.
+Extension work: token values per checklist step 2. Everything else comes with the wholesale file copies.
+
+### #41 · 2026-12-07 · Open-tab chips always show an icon
+Port: yes
+Files: `popup/views/OpenTabsChips.tsx` → `entrypoints/popup/views/OpenTabsChips.tsx`
+Before → After: `OpenTabChip` rendered the tab's `favIconUrl` `<img>`, and a "+" glyph (13px fg-3) when that failed or was missing. So some chips showed "+" and others didn't, which read as "only these are addable". Now it renders `<SiteFavicon domain={host} size={12} tabIconUrl={favIconUrl} />`: the tab's icon, then the local favicon cache (#22), then the letter avatar. The chip also gets `title="Block {host}"`.
+Why: Critique: the inconsistent "+" signalled the wrong thing.
+
+### #40 · 2026-12-07 · Block page: pills and footer match the popup
+Port: yes
+Files: `block/App.tsx` → `entrypoints/block/App.tsx` (JSX strings only; data loading unchanged)
+Before → After:
+- Pill text `text-[12px]` → `text-[11px]` on all three pills (the popup pill size, #38).
+- Strict pill `bg-[color:var(--color-strict)]/10 text-[color:var(--color-strict)]` → `bg-fg text-ground` (#26).
+- Footer, session: "Pause is off until your session ends at 1:05am." → "No pausing until your session ends at 1:05am."
+- Footer, strict: "Pause and edits are off until 6pm." → "No pausing or removing sites until 6pm."
+- The comment above `StatusPill` now notes there's no chevron because nothing opens.
+Why: Keeps one pill language and one way of saying "no pausing" across the popup and the block page.
+
+### #39 · 2026-12-07 · Menu: keyboard support
+Port: yes
+Files: `popup/views/Header.tsx` → `entrypoints/popup/views/Header.tsx`
+Before → After:
+- Before: the menu closed only on a mousedown outside. No Esc, no arrow keys, focus never moved into it.
+- After:
+  - The container is `role="menu"` with `aria-label="Blocking options"`; items and confirm buttons are `role="menuitem"`.
+  - On open (and when switching to/from the confirm step) focus moves to the first item.
+  - ↑/↓ cycle through items (wrapping).
+  - Esc closes the menu and refocuses the pill. On the confirm step, Esc goes back to the list.
+  - The pill has `aria-haspopup="menu"` and `aria-expanded`.
+  - Items get `focus-visible:bg-surface outline-none`.
+Why: Critique: the only route to Pause and Strict wasn't usable from the keyboard.
+
+### #38 · 2026-12-07 · Popup type scale 11 / 13 / 24 / 56, plus empty-view details
+Port: yes
+Files: all `popup/views/*` → `entrypoints/popup/views/*`
+Before → After:
+- Before: 8 sizes (10, 11, 12, 13, 14, 20, 30, 56), five of them within 4px.
+- After: 4 sizes.
+  - **11**: eyebrows (10→11, tracking 0.18em→0.14em), pills (12→11), "until" meta (12→11), chips, errors (12→11), counts, hints.
+  - **13**: body and actions, including rows (14→13), inputs (14→13), banner (12→13), menu items (12→13), stop-confirm text (12→13), session card text (12→13).
+  - **24**: headlines. Empty h2 20/26 → 24/30; Done h2 30/32 → 24/30.
+  - **56**: timer.
+- Empty view:
+  - Input border at rest `border-accent/60` → `border-line` (focus stays accent; it's autofocused, so the accent still shows on open).
+  - Errors use `text-error` / `border-error`.
+  - Chip label "From your open tabs" → "From open tabs".
+  - The footer note sits at the bottom of the fixed-height popup via a `flex-1 min-h-6` spacer.
+- The wordmark (14px, shared `Brand`) is treated as part of the logo lockup.
+Why: Critique: the small sizes didn't form levels, the two headlines didn't match, the empty input wore its focus colour at rest, and the same chips had two labels.
+
+### #37 · 2026-12-07 · Done: expires after 10 minutes, shows a recap
+Port: yes
+Files: `popup/views/SessionViews.tsx`, `popup/App.tsx` → extension equivalents; `lib/blocklist.ts`; `popup/state.ts` (contract); extension `background.ts`
+Before → After:
+- **Expiry.** Before: `justCompleted` only cleared on Done or starting another session, so "SESSION DONE · 12:45am" greeted you the next morning and hid the Sites view until dismissed. After: `isDoneFresh(justCompleted)` (`DONE_TTL_MS` = 10 min) gates the Done view. App also calls `dismissDone()` once it's stale, and ticks every second while it's fresh, so it disappears on time.
+- **Recap.** Before: the screen showed only "30 minutes back." and two buttons. After, a recap card (`mt-4 rounded-md bg-surface px-3 py-2.5`) appears under the 24px headline when there's data:
+  - 11px fg-3 "You sat down to" + 13px fg intent (only if an intent was set).
+  - 13px fg-2 "Held off 3 visits to blocked sites." / "Held off 1 visit to blocked sites." / "No visits to blocked sites."
+- Layout: vertically centered in the 440px frame. Buttons unchanged: [Another N] accent, [Done] raised.
+- Types: `CompletedSession = Session & { intent?: string | null; blockedVisits?: number }`. `justCompleted` is now `CompletedSession | null`.
+- New storage key `sessionVisits` (number).
+Why: Critique: a stale celebration blocked the main view, and the payoff screen showed nothing you didn't already know.
+Extension work (`background.ts`):
+- In `onBeforeNavigate`, after the `selfReloads` early return, if `isSessionActive(stored.session)`, increment `sessionVisits`.
+- On `ALARM_NAMES.sessionEnd`, write `justCompleted: { ...session, intent: activeIntentText(stored.sessionIntent, true), blockedVisits: stored.sessionVisits ?? 0 }`, then remove `session`, `sessionIntent`, `sessionVisits`.
+- In `state.ts`, `startSession` sets `sessionVisits: 0` and `stopSession` removes it.
+
+### #36 · 2026-12-07 · Stop confirm: no double line, Esc keeps going
+Port: yes
+Files: `popup/views/SessionViews.tsx` → extension equivalent
+Before → After:
+- Before: `mt-5 pt-4 border-t border-line`, so the 2px progress track and the divider were two parallel lines 20px apart. Text was 12px. No keyboard handling.
+- After:
+  - Container `w-full mt-5` (no divider); text 13px.
+  - "Keep going" gets `autoFocus`.
+  - A window `keydown` listener makes Esc call `onCancel` (keep going).
+- Copy unchanged: "Stop now? **18 minutes** were still yours."
+Why: Critique: two stacked rules, and no way out except the buttons.
+
+### #35 · 2026-12-07 · Session: "17:37", clearer subline, ringed icons, add a site mid-session
+Port: yes
+Files: `popup/views/SessionViews.tsx`, `popup/App.tsx` (passes `onAddSite`), `lib/blocklist.ts` (`formatColonTime`), `lib/components.tsx` (`className`, `PlusIcon`) → extension equivalents
+Before → After:
+- **Timer:** `formatColonTime` "17 : 37" → "17:37" (no spaces; the fallback is "00:00"). The spaced version made Geist Mono 7 cells wide, so minutes and seconds read as two numbers.
+- **Subline:** "Blocking until 1:18am" → "Blocking until 1:18am. No pausing." The card's right-side "Pause is off" is gone; it read as "not paused".
+- **Icons:** `AvatarRow` keeps a 4px overlap (`-space-x-1`) and adds `className="ring-2 ring-surface"` to each `SiteFavicon`, which now accepts `className` (as does `LetterAvatar`).
+- **Card:** `w-full mt-5 rounded-md bg-surface`, row `h-11 pl-3 pr-1.5`.
+  - Left: icons + 13px fg-2 "4 sites blocked".
+  - Right: "+ Add" (`PlusIcon` 12 + 13px fg-2, hover fg + `bg-raised`, 32px).
+  - "+ Add" swaps the card for a form: `p-1.5`, a 32px input (`bg-ground`, 13px, `rounded-sm`, `border-line`, focus fg-3, autofocus, placeholder "Add a site to block...") + 32px raised "Add". Esc cancels; 11px `text-error` under it.
+  - On success the card shows "Added x.com" for 2.5s in place of the count.
+- Layout: the whole session view is vertically centered in the 440px frame.
+- `SessionView` takes `onAddSite: (input) => Promise<string | null>` (`store.addSite`).
+Why: Critique: the timer looked broken apart, the icons blurred together, "Pause is off" was ambiguous, and you couldn't add a new distraction mid-session even though adding only tightens blocking (strict mode already allowed it).
+
+### #34 · 2026-12-07 · Focus presets: unit, visible selection, remembered choice
+Port: yes
+Files: `popup/views/SitesView.tsx`, `popup/App.tsx` → extension equivalents; `lib/blocklist.ts` (`lastDuration` key); `popup/state.ts` (contract)
+Before → After:
+- Labels "25" / "50" / "90" → "25 min" etc.: mono 13px number + `ml-0.5` 11px fg-3 "min". Buttons `h-[38px] px-2.5` (were fixed `w-11`).
+- Selected `bg-raised border-raised text-fg` (a 1.16:1 fill, the weakest possible "on") → `border-fg-2 bg-raised text-fg`. Unselected `border-line text-fg-2`.
+- `aria-pressed` on each preset; the row is `role="group" aria-label="Focus length"`.
+- The choice persists:
+  - Before: it reset to 25 on every popup open.
+  - After: picking a preset calls `setLastDuration(m)`, starting a session stores its length, and App uses `pickedDuration ?? store.lastDuration`.
+- "until 1:25am" meta 12 → 11px, `tabular-nums`.
+Why: Critique: no unit, weak selected state, and the choice was forgotten every time.
+Extension work: `lastDuration` storage key (read in `state.ts`, default `DURATION_PRESETS[0].minutes`).
+
+### #33 · 2026-12-07 · Sites: rows (no false hover, keyboard ×, today's count)
+Port: yes
+Files: `popup/views/SitesView.tsx` → extension equivalent; `popup/state.ts` (contract: `visitsToday`)
+Before → After:
+- Row `h-[42px] … hover:bg-raised` → `h-10` with **no hover fill** (the row itself was never clickable).
+- Favicon 18 → 16px; domain 14 → 13px.
+- × button: still `opacity-0 group-hover:opacity-100`, now also `focus-visible:opacity-100`, so keyboard users can see it.
+- Today's count: 11px fg-3 "3 today" from `visitsToday[domain]` when > 0.
+  - It sits in the same slot as the × (`ml-auto relative h-6 min-w-6`, × is `absolute right-0`).
+  - Hover or focus swaps them (`group-hover:invisible group-focus-within:invisible`).
+  - In strict: count + 13px lock, no ×.
+Why: Critique: the hover fill promised a click that did nothing, the × was invisible to keyboard users, and the visit counts the extension already collects were never shown.
+Extension work: `visitsToday` from `dailyCounts` filtered to `todayKey()` (`state.ts`).
+
+### #32 · 2026-12-07 · Sites: new sites at the top, undo for removals
+Port: yes
+Files: `popup/views/SitesView.tsx` → extension equivalent; `only-blocker.css` → `assets/tailwind.css` (`row-flash`); `popup/state.ts` (contract: prepend + `restoreSite`)
+Before → After:
+- **Order:** `addSite` / `addDomainDirect` appended (`[...blocklist, d]`), so with more than 6 sites the new row landed below the fold, and chip clicks looked like nothing happened. Now they prepend (`[d, ...blocklist]`).
+- **Feedback:** SitesView scrolls the list to the top and gives that row `animate-[row-flash_1200ms_var(--ease-out-custom)]` (an accent 14% tint fading to transparent).
+- **Undo:**
+  - Before: removing was one hover-click with no undo.
+  - After, a toast (`absolute left-3 right-3 bottom-3 h-9`, `bg-raised border-line rounded-md shadow`, fade-up 200ms, `role="status"`):
+    - 13px fg-2 "Removed **youtube.com**" + accent "Undo".
+    - Lasts 5s (`UNDO_MS`).
+    - Undo calls `restoreSite(domain, index)`, which puts it back at its old position, then flashes it.
+Why: Critique: new sites appeared out of view with no confirmation, and the cheapest way to unblock had no undo.
+Extension work:
+- `state.ts`: prepend in both add functions; add `restoreSite`.
+- `tailwind.css`: add `@keyframes row-flash` (copy from `only-blocker.css`).
+
+### #31 · 2026-12-07 · Sites: two zones, one scroll area
+Port: yes
+Files: `popup/views/SitesView.tsx`, `popup/views/OpenTabsChips.tsx` → extension equivalents
+Before → After:
+- **Before:** five stacked bands with four full-width dividers and three eyebrows (Focus / Add / From open tabs / Blocked). The list came last, capped by its own `max-h-[260px] overflow-y-auto`. With chips, the popup went past 600px and scrolled around the list's own scroll.
+- **After**, root `relative flex-1 min-h-0 flex flex-col`:
+  1. Paused banner (if paused).
+  2. Focus row (`shrink-0`, `border-b`).
+  3. **Blocked section** (`flex-1 min-h-0 flex flex-col pt-4`):
+     - Header: "BLOCKED" eyebrow + mono count.
+     - 36px add form: `h-9` input, 13px, `border-line`, focus fg-3, **no autofocus** (most opens are to start focus or check state), + raised Add.
+     - Error line.
+     - Inline chips: "Open tabs" 11px label + up to `INLINE_LIMIT` = 3 chips + "+N more" (expands, up to 8).
+     - The list: `flex-1 min-h-0 overflow-y-auto px-2 pt-2 pb-2`, the only scroll area.
+  4. Strict note (if strict).
+- The list fades whichever edge has hidden rows: a `mask-image` gradient driven by `useScrollEdges` (scroll + ResizeObserver).
+Why: Critique: equal-weight bands, the list cut first, nested scrolling past Chrome's cap, and no cue that the list scrolls.
+
+### #30 · 2026-12-07 · Popup frame: stable size, crossfades, no empty-state flash
+Port: yes
+Files: `popup/App.tsx` → `entrypoints/popup/App.tsx`; `popup/state.ts` (contract: `ready`)
+Before → After:
+- **Size:** `<main>` was `w-[360px]`, sized to content: 209px (Done) to 611px (past Chrome's 600px cap), so the window jumped on every state change. Now `relative w-[360px] min-h-[440px] max-h-[600px] flex flex-col`; views fill it with `flex-1 min-h-0`. Measured: 440–600px; only the list scrolls.
+- **Transitions:** the view wrapper is keyed by view and fades in (`animate-[fade-in_180ms_var(--ease-out-custom)]`) when the view changes. The first paint doesn't animate. A ref keeps the class for the life of that view, so ticks and storage events can't cut it short.
+- **Loading:** `BlockerStore.ready`. `<main>` renders empty (same frame) until storage has loaded.
+  - In the extension the store started with `blocklist: []`, so the Empty view ("Add the site that steals your time.") flashed on every open before storage resolved.
+  - The craft mock is always ready.
+- **Ticking:** App ticks every second while a session, strict, pause or a fresh Done screen is on screen (before: only session/strict).
+Why: Critique: the window resized under the cursor, there was no motion at all, and the popup overflowed Chrome's cap. The flash was found while porting this.
+Extension work: `ready` in `state.ts` (set after the first `chrome.storage.local.get` resolves).
+
+### #29 · 2026-12-07 · Header: Schedules removed, fixed height, one pill rule
+Port: yes
+Files: `popup/views/Header.tsx`, `popup/App.tsx`, `popup/types.ts` → extension equivalents
+Before → After:
+- **Tabs:** "Sites | Schedules" removed, along with `SchedulesPlaceholder` in App and the `Tab` type. Half the navigation was a "coming next" dead end, and "Sites" stayed highlighted over timer screens.
+- **Brand:** the header now shows `Brand size={22}` **with** the wordmark.
+- **Height:** row `flex items-center justify-between h-[52px] px-4`. The pill sits in a `flex` wrapper. Before, the block-level wrapper put the pill on a text baseline: 52.5px with "Blocking" vs 49.5px with other pills, and the Blocking pill sat 1.7px low.
+- **Pill rule:** a chevron (12px fg-3 `ChevronDownIcon`) means the pill opens a menu. Only the plain Blocking pill has one (and `pr-2`).
+  - Paused: before, clicking it resumed immediately. Now it's a plain label; the banner has "Resume now".
+  - In session and Strict stay plain labels.
+- **Empty list:** no pill at all. Before it said "Blocking" with nothing blocked and offered Pause/Strict.
+- **Menu availability:** the menu closes automatically when it stops being available (`menuAvailable` in App).
+Why: Critique: one pill had three behaviours with nothing to signal them, there was a fake status, a placeholder tab, and the header jumped 3px between states.
+Extension work: delete `export type Tab` from `entrypoints/popup/types.ts` (keep its `OpenTab` re-export).
+
+### #28 · 2026-12-07 · Toolbar badge shows state without opening the popup
+Port: yes
+Files: `lib/badge.ts` (new) → `lib/badge.ts`; extension `background.ts`; `lib/blocklist.ts` (`ALARM_NAMES.badgeTick`)
+Before → After: the extension never set a badge, icon or title, so paused, in session and strict all looked the same in the toolbar. Now `badgeFor({ blocklistCount, session, strict, pausedUntil })` returns `{ text, background, color } | null`:
+- Session: minutes left, `Math.ceil` ("18"), on `#A3B8FF`, text `#0A0A0A`.
+- Strict: "4h" (`ceil` hours when ≥ 60 min) or "47m", on `#262626`, text `#FAFAFA`.
+- Paused (and the list isn't empty): "OFF" on `#E8B04A`, text `#0A0A0A`.
+- Plain blocking, or nothing to block: no badge.
+
+Colours are literal hex because the badge sits on Chrome's toolbar, not on the popup theme. In craft, a mock toolbar strip above the popup renders it (#21).
+Why: Critique: the always-visible surface carried no state.
+Extension work (`background.ts`):
+- `updateBadge()` reads the four keys and calls `chrome.action.setBadgeText({ text: badge?.text ?? '' })`. When there's a badge it also calls `setBadgeBackgroundColor({ color })` and `setBadgeTextColor({ color })` (Chrome 110+).
+- Call it from `onInstalled`, `onStartup`, every `storage.onChanged`, and `ALARM_NAMES.badgeTick`.
+- In `syncAlarms`, create `badgeTick` with `periodInMinutes: 1` while a session, strict or pause is active; otherwise clear it.
+
+### #27 · 2026-12-07 · Paused gets its own colour (amber)
+Port: yes
+Files: `only-blocker.css` → `assets/tailwind.css`; `popup/views/SitesView.tsx`, `popup/views/Header.tsx`
+Before → After:
+- **Token:** `--color-paused` dark `#A3A3A3` (identical to fg-2) → `#E8B04A` (10.1:1 on ground). Light `#6B6B6B` → `#9A6300` (5.05:1 on white). Before, light-mode emphasis was *lighter* than the body text.
+- **Banner:** `bg-paused/5` → `/8`.
+  - Copy "**Sites are open.** Blocking stays off until you resume." (12px, wrapped with an orphan) → "**Sites are open** until 1:13am." (13px, one line). "Sites are open" is in paused colour, medium.
+  - Button "Resume" (12px) → "Resume now" (13px, 28px tall).
+  - Layout `items-start` → `items-center`, `py-3` → `py-2.5`.
+- **Pill:** paused/10 → paused/12, "Paused" → "Paused · 12:40" (`formatTimeRemaining`, `tabular-nums`).
+Why: Critique: the one state where nothing is blocked was the quietest state in the popup.
+Extension work: update the token in `@theme` and in **both** light blocks.
+
+### #26 · 2026-12-07 · Strict looks "locked in", not like an error
+Port: yes
+Files: `only-blocker.css` → `assets/tailwind.css`; `popup/views/Header.tsx`, `popup/views/SitesView.tsx`, `block/App.tsx` (#40)
+Before → After:
+- **Token:** `--color-strict` (`#F2555A` dark / `#C62828` light) was one step from error red (`#F27272`), so a commitment you chose read as a fault. The token is **removed**.
+- **Pill:** strict red → `bg-fg text-ground` + lock, "Strict until 5am" (white pill on dark, black on light).
+- **Note at the bottom of Sites:**
+  - Before: 12px "Strict until 4:47am. No pause, no edits. Adding sites still works." It repeated the pill's time and wrapped "works." onto its own line.
+  - After: 11px fg-2 with a 12px lock: "Locked in. No pausing or removing sites." Adding is visibly still available.
+Why: Critique: error colour on a deliberate choice, a repeated end time, and an orphaned line.
+Extension work: delete `--color-strict` from `@theme` and both light blocks. Nothing else references it after #40.
+
+### #25 · 2026-12-07 · Strict: end times up front, a confirm step, honest "until midnight"
+Port: yes
+Files: `popup/views/Header.tsx` → extension equivalent; `lib/blocklist.ts` (`STRICT_PRESETS`, `strictUntil`, `formatDurationShort`)
+Before → After:
+- **Before:** one 220px menu (12px rows): "Pause blocking", divider, "Strict for 1 hour" / "Strict for 4 hours" / "Strict until midnight". Each strict row committed instantly, with no end time shown and no explanation until after. "Until midnight" after 00:00 meant about 23.5 hours.
+- **After:** a 248px menu, `top-[46px]`, in two labelled groups (11px uppercase, tracking 0.14em, fg-3).
+  - **LOCK IN**: lock-icon rows (32px, 13px) labelled `STRICT_PRESETS` "1 hour" / "4 hours" / "Until midnight", each with 11px fg-3 meta on the right:
+    - "until 2am" for timed presets.
+    - For "Until midnight", how long it really is, from `formatDurationShort(strictUntil(null) - now)`: "6h 13m", or "22h 59m" just after midnight.
+  - Clicking a strict row swaps the card to a **confirm step** (`p-3`):
+    - "Lock until 5am?" (13px medium fg).
+    - "No pausing and no removing sites for 4h. You can still add sites." (11px fg-2).
+    - [Lock it] (`h-8 px-3 bg-fg text-ground`, 13px medium) and Cancel (13px fg-2 text; returns to the list).
+  - **TAKE A BREAK**: see #23.
+- New helpers in `lib/blocklist.ts`:
+  - `strictUntil(ms)`: `null` → next midnight, else now + ms.
+  - `formatDurationShort(ms)`: "45m" / "4h" / "23h 30m".
+- `startStrict` now refuses an empty blocklist.
+Why: Critique: the one action you can't undo started on a single click, the most consequential option hid its real length, and Pause and Strict sat in one undifferentiated list.
+Extension work: `state.ts` `startStrict` uses `strictUntil(ms)` and guards against an empty list.
+
+### #24 · 2026-12-07 · Start focus works while paused
+Port: yes
+Files: `popup/views/SitesView.tsx` → extension equivalent; `popup/state.ts` (contract)
+Before → After:
+- Before: `FocusRow` had `disabled={props.isPaused}`; the button was greyed out with no explanation.
+- After: the button is never disabled. `startSession` removes `pausedUntil`, so starting a session ends the pause.
+
+The background already blocked during a session regardless of pause (`shouldBlock = sessionActive || …`), so the disable was never needed.
+Why: Critique: someone trying to recommit had to find Resume first.
+Extension work: `state.ts` `startSession` removes `STORAGE_KEYS.pausedUntil`.
+
+### #23 · 2026-12-07 · Pause is time-boxed and ends on its own
+Port: yes
+Files: `popup/views/Header.tsx`, `popup/views/SitesView.tsx`, `popup/App.tsx` → extension equivalents; `lib/blocklist.ts`; `popup/state.ts` (contract); extension `background.ts`
+Before → After:
+- **Before:** "Pause blocking" set `isPaused: true` with no end. Blocking stayed off until someone remembered to resume.
+- **After:**
+  - Menu group **TAKE A BREAK**: `PAUSE_PRESETS` "5 minutes" / "15 minutes" / "30 minutes", each with meta "until 1:05am". Clicking calls `pauseFor(ms)` immediately.
+  - Storage key `isPaused` (boolean) is replaced by `pausedUntil` (epoch ms).
+  - `isPauseActive(pausedUntil)` derives the paused state.
+  - `resume()` removes `pausedUntil`.
+  - The pill shows the time left (#27), the banner shows the end time, and the badge shows "OFF" (#28).
+  - When the time runs out, blocking returns by itself.
+- `ALARM_NAMES.pauseEnd` = `'pause-end'` is in `lib/blocklist.ts`.
+Why: Critique: an open-ended pause is the main leak in any blocker.
+Extension work:
+- `state.ts`: `pauseFor` / `resume`; drop `setPaused` and `isPaused`.
+- `background.ts`:
+  - Compute `shouldBlock` with `!isPauseActive(stored.pausedUntil)` in `syncRules` and `onBeforeNavigate`.
+  - `syncAlarms` manages a `pauseEnd` alarm at `pausedUntil`; on it, remove `pausedUntil`.
+  - React to `pausedUntil` in `onChanged` (rules + alarms).
+  - Remove the legacy `isPaused` key on install/update.
+
+### #22 · 2026-12-07 · Favicons come from Chrome's local cache, not Google
+Port: yes
+Files: `lib/components.tsx` → `lib/components.tsx`; extension `wxt.config.ts`
+Before → After:
+- **Before:** `SiteFavicon` loaded `https://www.google.com/s2/favicons?domain=…` for every blocked site on every popup open, including the session icons and the welcome/block pages. That sent the whole blocklist to Google, against the welcome page's "Everything stays on this device. No account, no tracking."
+- **After:** sources are tab icon → `faviconUrl(domain, size)` → letter avatar.
+  - Inside the extension (`chrome.runtime.id` exists), `faviconUrl` returns `chrome.runtime.getURL('/_favicon/?pageUrl=https://<domain>&size=<2×>')`, which reads Chrome's local favicon cache with no network request.
+  - Outside the extension (the craft stage) it falls back to s2 so captures show real icons; the extension never takes that branch.
+  - `chrome` is reached through `globalThis` with a small local type, so craft (no `@types/chrome`) compiles.
+Why: Critique: privacy promise broken; this also matters for the store's privacy disclosure.
+Extension work: add `'favicon'` to `permissions` in `wxt.config.ts`. Known limitation: `_favicon` returns a generic globe for never-visited domains (it doesn't error), so the letter avatar won't appear for those.
+
+### #21 · 2026-12-07 · Stage: popup scenes for this round + toolbar badge mock
+Port: no (craft-only)
+Files: `stage.tsx`
+Before → After:
+- **Seeds:** the base seed drops `isPaused` and adds `pausedUntil: null`, `lastDuration: 25`, `visitsToday: { "x.com": 3, "reddit.com": 1 }`.
+- **Popup scenes:**
+  - Empty, Sites.
+  - **Long list** (10 sites, including a long subdomain).
+  - **Paused** (12:40 left).
+  - **Menu** (`initialMenu: "open"`) and **Strict confirm** (`initialMenu: "confirm-strict"`, the 4-hour preset).
+  - Strict, Session (with intent), Stop confirm.
+  - **Done** (intent + `blockedVisits: 3`).
+  - "Schedules" removed.
+- **Toolbar badge mock:** `PopupApp` gets `onBadge` through `SceneCtx`. A `ToolbarStrip` (360px, 36px, puzzle icon + the Only Blocker icon with the badge at its bottom-right) sits above the popup and renders the live badge.
+Why: Every new state can be reviewed and captured, including the toolbar badge, which has no popup surface of its own.
 
 ### #20 · 2026-12-02 · Stage: scenes for the reworked pages
 Port: no (craft-only)

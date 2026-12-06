@@ -129,7 +129,7 @@ function App({ seed }: { seed: BlockSeed }) {
                     }}
                     placeholder="Type it out..."
                     aria-label="What did you sit down to do?"
-                    className="flex-1 min-w-0 h-[52px] bg-surface text-[18px] px-4 rounded-md border border-line outline-none focus:border-accent transition-colors"
+                    className="flex-1 min-w-0 h-[52px] bg-surface text-[18px] px-4 rounded-md border border-field outline-none focus:border-accent transition-colors"
                   />
                   <button
                     type="submit"
@@ -192,9 +192,9 @@ function App({ seed }: { seed: BlockSeed }) {
       <footer className="absolute bottom-0 left-0 right-0 flex items-end justify-between px-8 py-6 text-[12px]">
         <span className="text-fg-2">
           {sessionActive
-            ? `Pause is off until your session ends at ${formatShortTime(session.endsAt)}.`
+            ? `No pausing until your session ends at ${formatShortTime(session.endsAt)}.`
             : strictActive
-              ? `Pause and edits are off until ${formatShortTime(strict.until)}.`
+              ? `No pausing or removing sites until ${formatShortTime(strict.until)}.`
               : 'Blocking stays on until you pause it.'}
         </span>
         <button
@@ -210,15 +210,16 @@ function App({ seed }: { seed: BlockSeed }) {
   );
 }
 
-// Same three looks as the popup header's StatusPill (Blocking / In session /
-// Strict), display-only. In session adds the live time left.
+// Same looks as the popup header's StatusPill (Blocking / In session /
+// Strict), display-only: no chevron, since nothing opens. In session adds the
+// live time left.
 function StatusPill(props: {
   session: Session | null;
   strict: StrictMode | null;
 }) {
   if (props.session) {
     return (
-      <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-pill text-[12px] font-medium whitespace-nowrap tabular-nums bg-[color:var(--color-accent)]/12 text-[color:var(--color-accent)]">
+      <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-pill text-[11px] font-medium whitespace-nowrap tabular-nums bg-accent-tint text-accent">
         <LockIcon size={11} />
         In session · {formatTimeRemaining(props.session.endsAt - Date.now())}
       </span>
@@ -226,15 +227,15 @@ function StatusPill(props: {
   }
   if (props.strict) {
     return (
-      <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-pill text-[12px] font-medium whitespace-nowrap bg-[color:var(--color-strict)]/10 text-[color:var(--color-strict)]">
+      <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-pill text-[11px] font-medium whitespace-nowrap bg-fg text-ground">
         <LockIcon size={11} />
         Strict until {formatShortTime(props.strict.until)}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-pill text-[12px] font-medium whitespace-nowrap border border-line text-fg">
-      <span className="inline-block h-[5px] w-[5px] rounded-pill bg-fg" />
+    <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-pill text-[11px] font-medium whitespace-nowrap border border-line text-fg">
+      <span className="inline-block h-[5px] w-[5px] rounded-pill bg-accent" />
       Blocking
     </span>
   );

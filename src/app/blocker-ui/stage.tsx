@@ -6,6 +6,8 @@ import PopupApp from "./popup/App";
 import WelcomeApp from "./welcome/App";
 import BlockApp from "./block/App";
 import { BrowserFrame } from "./browser-frame";
+import { Logo, PuzzleIcon } from "./lib/components";
+import type { Badge } from "./lib/badge";
 import type { OpenTab } from "./popup/types";
 
 // Hosts copies of the Only Blocker surfaces with seeded data: the toolbar
@@ -48,9 +50,11 @@ const PAGES = {
 };
 
 // `tryDomain` is set when the welcome page's "Try it" jumps to the block page.
+// `onBadge` receives the popup's toolbar badge for the mock toolbar.
 type SceneCtx = {
   tryDomain: string | null;
   onTry: (domain: string) => void;
+  onBadge: (badge: Badge | null) => void;
 };
 
 type Scene = {
@@ -62,26 +66,57 @@ type Scene = {
 
 const base = {
   blocklist: SITES,
-  isPaused: false,
+  pausedUntil: null,
   session: null,
   strict: null,
   justCompleted: null,
+  lastDuration: 25,
+  visitsToday: { "x.com": 3, "reddit.com": 1 },
 };
+
+const LONG_LIST = [
+  "youtube.com",
+  "x.com",
+  "reddit.com",
+  "instagram.com",
+  "news.ycombinator.com",
+  "linkedin.com",
+  "twitch.tv",
+  "primevideo.com",
+  "espn.com",
+  "a-very-long-subdomain.example-news-site.co.uk",
+];
 
 const runningSession = () => {
   const startedAt = Date.now() - 7 * MIN - 23 * 1000;
   return { startedAt, durationMinutes: 25, endsAt: startedAt + 25 * MIN };
 };
 
+// Session that ended 2 minutes ago, matching the v0.2 recap design.
+const doneSeed = () => {
+  const endsAt = Date.now() - 2 * MIN;
+  return {
+    ...base,
+    justCompleted: {
+      startedAt: endsAt - 25 * MIN,
+      durationMinutes: 25,
+      endsAt,
+      intent: "Reply to the design review thread",
+      blockedBySite: { "x.com": 2, "youtube.com": 1 },
+    },
+    focusedTodayMinutes: 75,
+  };
+};
+
 const popup = (
   id: string,
   label: string,
-  props: () => Omit<ComponentProps<typeof PopupApp>, "openTabs">,
+  props: () => Omit<ComponentProps<typeof PopupApp>, "openTabs" | "onBadge">,
 ): Scene => ({
   id,
   label,
   surface: "popup",
-  render: () => <PopupApp openTabs={OPEN_TABS} {...props()} />,
+  render: (ctx) => <PopupApp openTabs={OPEN_TABS} onBadge={ctx.onBadge} {...props()} />,
 });
 
 const block = (
@@ -100,10 +135,16 @@ const welcome = (id: string, label: string, initialAdded: string | null): Scene 
 });
 
 const SCENES: Scene[] = [
-  popup("empty", "Empty", () => ({ seed: { ...base, blocklist: [] } })),
+  popup("empty", "Empty", () => ({ seed: { ...base, blocklist: [], visitsToday: {} } })),
   popup("sites", "Sites", () => ({ seed: base })),
-  popup("paused", "Paused", () => ({ seed: { ...base, isPaused: true } })),
-  popup("menu", "Pill menu", () => ({ seed: base, initialPillMenuOpen: true })),
+  popup("long", "Long list", () => ({
+    seed: { ...base, blocklist: LONG_LIST, visitsToday: { "x.com": 3, "reddit.com": 1, "twitch.tv": 2 } },
+  })),
+  popup("paused", "Paused", () => ({
+    seed: { ...base, pausedUntil: Date.now() + 12 * MIN + 40 * 1000 },
+  })),
+  popup("menu", "Menu", () => ({ seed: base, initialMenu: "open" })),
+  popup("strict-confirm", "Strict confirm", () => ({ seed: base, initialMenu: "confirm-strict" })),
   popup("strict", "Strict", () => ({
     seed: { ...base, strict: { startedAt: Date.now(), until: Date.now() + 4 * 60 * MIN } },
   })),
@@ -114,13 +155,10 @@ const SCENES: Scene[] = [
     seed: { ...base, session: runningSession() },
     initialConfirmingStop: true,
   })),
-  popup("done", "Done", () => {
-    const endsAt = Date.now() - 2 * MIN;
-    return {
-      seed: { ...base, justCompleted: { startedAt: endsAt - 30 * MIN, durationMinutes: 30, endsAt } },
-    };
-  }),
-  popup("schedules", "Schedules", () => ({ seed: base, initialTab: "schedules" })),
+  popup("done", "Done", () => ({ seed: doneSeed() })),
+  popup("break", "Break", () => ({
+    seed: { ...doneSeed(), breakUntil: Date.now() + 4 * MIN + 32 * 1000 },
+  })),
 
   welcome("welcome", "Step 1", null),
   welcome("welcome-added", "Step 2", "youtube.com"),
@@ -166,6 +204,7 @@ export function BlockerStage() {
   const [nonce, setNonce] = useState(0);
   const [controls, setControls] = useState(true);
   const [tryDomain, setTryDomain] = useState<string | null>(null);
+  const [badge, setBadge] = useState<Badge | null>(null);
 
   // Seeds use Date.now(), so surfaces only render after mount.
   useEffect(() => {
@@ -204,6 +243,7 @@ export function BlockerStage() {
   const ctx: SceneCtx = {
     tryDomain,
     onTry: (domain) => pick("blocked", domain),
+    onBadge: setBadge,
   };
 
   const content = scene ? (
@@ -220,15 +260,18 @@ export function BlockerStage() {
       style={{ paddingTop: controls ? BAR_SPACE : 16, paddingBottom: 16 }}
     >
       {surface === "popup" ? (
-        <div
-          className={`only-blocker overflow-hidden rounded-[10px] ${
-            theme === "light"
-              ? "shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]"
-              : "shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_12px_40px_rgba(0,0,0,0.6)]"
-          }`}
-          data-theme={theme}
-        >
-          {content ?? <div className="h-[400px] w-[360px]" />}
+        <div className="flex flex-col items-end gap-1.5">
+          <ToolbarStrip theme={theme} badge={badge} />
+          <div
+            className={`only-blocker overflow-hidden rounded-[10px] ${
+              theme === "light"
+                ? "shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]"
+                : "shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_12px_40px_rgba(0,0,0,0.6)]"
+            }`}
+            data-theme={theme}
+          >
+            {content ?? <div className="h-[440px] w-[360px]" />}
+          </div>
         </div>
       ) : (
         <BrowserFrame
@@ -291,6 +334,35 @@ export function BlockerStage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// The end of Chrome's toolbar: extensions button + Only Blocker's icon with
+// its badge (from badgeFor, the same function the background worker uses).
+function ToolbarStrip({ theme, badge }: { theme: Theme; badge: Badge | null }) {
+  const dark = theme === "dark";
+  return (
+    <div
+      className="flex h-9 w-[360px] items-center justify-end gap-3 rounded-[10px] px-3"
+      style={{
+        background: dark ? "#262626" : "#FFFFFF",
+        color: dark ? "#9A9A9A" : "#6B6B6B",
+        boxShadow: dark ? "0 0 0 1px rgba(255,255,255,0.06)" : "0 0 0 1px rgba(0,0,0,0.08)",
+      }}
+    >
+      <PuzzleIcon size={16} />
+      <span className="relative inline-flex h-7 w-7 items-center justify-center rounded-full" style={{ background: dark ? "#333" : "#EDEDED" }}>
+        <Logo size={18} />
+        {badge && (
+          <span
+            className="absolute -bottom-0.5 -right-1.5 min-w-4 rounded-[3px] px-[3px] text-center text-[9px] font-semibold leading-[13px]"
+            style={{ background: badge.background, color: badge.color }}
+          >
+            {badge.text}
+          </span>
+        )}
+      </span>
     </div>
   );
 }

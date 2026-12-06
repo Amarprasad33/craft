@@ -209,7 +209,7 @@ function SiteInput(props: {
         onChange={(e) => props.onChange(e.target.value)}
         placeholder="youtube.com"
         className={`flex-1 min-w-0 h-[52px] bg-surface text-[18px] px-4 rounded-md border outline-none transition-colors ${
-          props.error ? 'border-error' : 'border-line focus:border-accent'
+          props.error ? 'border-error' : 'border-field focus:border-accent'
         }`}
       />
       <button
