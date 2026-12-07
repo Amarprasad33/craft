@@ -25,6 +25,14 @@ changed, *why*, and *what the extension needs beyond copying files*.
   - Extension `HEAD` is still `71c997f font changes` (one ahead of `origin/main`). The port sits uncommitted in the working tree.
   - **Porting agent: run `git status` in the extension first. If those 11 files are still modified, commit them as "Port UI-STATE #04–#19" before starting #22.**
 - Last ported entry: **#19** (in the working tree, uncommitted).
+- **Design canvas** (https://claude.ai/artifact/QBcteUZ3HB6LoCV1ygUYiR, "Only Blocker v1", Screens page): synced to craft at **#47** on 2026-12-07 (canvas version 54).
+  - 37 "v0.3 · Current build" boards were generated from this code:
+    - 12 popup states, in Dark and Light.
+    - Welcome steps 1–2 and 4 block page states, in Dark and Light.
+    - The toolbar badge sheet.
+  - Each element carries craft's computed styles inline, with favicons uploaded as canvas assets and the clock fixed at 2:10pm.
+  - The v0.1 and v0.2 boards are untouched.
+  - After later UI changes the canvas is stale until it's regenerated.
 - Pending `Port: yes` entries: **#22 to #47** (the popup critique round, the v0.2 colours, the session field and Done recap, then the preset centring fix). Start with the port checklist below.
 
 ---
