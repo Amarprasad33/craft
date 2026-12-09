@@ -107,12 +107,18 @@ module.exports = function designSystem({ theme, tokens, React, render, component
     specimen('Lock in', `<button class="h-8 px-3 rounded-md bg-fg text-ground text-[13px] font-medium">Lock it</button>`) +
     specimen('Text', `<button class="h-9 px-2 text-[13px] text-fg-2">Stop session</button>`) +
     specimen('Page primary', `<button class="h-[46px] px-5 rounded-md text-[14px] font-medium bg-accent text-on-accent">Close tab</button>`) +
-    specimen('Disabled', `<button disabled class="h-[52px] px-5 rounded-md text-[14px] font-medium bg-surface text-fg-disabled border border-line">Save</button>`), 24);
+    specimen('Page, disabled', `<button disabled class="h-[52px] px-5 rounded-lg text-[14px] font-medium bg-input text-fg-disabled shadow-(--shadow-input)">Save</button>`), 24);
   const field = (cls, value, extra = '') => `<div style="width:280px">${`<input class="w-full h-9 bg-surface text-[13px] px-3 rounded-md border outline-none ${cls}" ${value ? `value="${value}"` : 'placeholder="Add a site..."'} aria-label="Add a site">`}${extra}</div>`;
   const fields = row(
     specimen('Rest · border field', field('border-field', '')) +
-    specimen('Focus · border fg-2 (accent on pages)', field('border-fg-2', 'youtube')) +
+    specimen('Focus · border fg-2', field('border-fg-2', 'youtube')) +
     specimen('Error', field('border-error', 'youtube', `<div class="mt-1.5 text-[11px] text-error">Try a full domain, like youtube.com</div>`)), 24);
+  // Welcome and block page fields: no border, a hairline ring + soft shadow.
+  const pageField = (shadow, value, extra = '') => `<div style="width:340px"><input class="w-full h-[52px] bg-input text-[18px] px-4 rounded-lg outline-none ${shadow}" ${value ? `value="${value}"` : 'placeholder="Type it out..."'} aria-label="What did you sit down to do?">${extra}</div>`;
+  const pageFields = row(
+    specimen('Page rest · ring + shadow', pageField('shadow-(--shadow-input)', '')) +
+    specimen('Page focus · accent ring + glow', pageField('shadow-(--shadow-input-focus)', 'Reply to the review')) +
+    specimen('Page error', pageField('shadow-(--shadow-input-error)', 'youtube', `<div class="mt-3 text-[11px] text-error">Try a full domain, like youtube.com</div>`)), 32);
   const preset = (on, n) => `<button aria-pressed="${on}" class="inline-flex items-center justify-center h-[38px] px-2.5 rounded-md border leading-none ${on ? 'border-accent bg-accent-tint text-accent' : 'border-line text-fg-2'}"><span class="inline-flex items-baseline gap-0.5"><span class="font-mono text-[13px]">${n}</span><span class="text-[11px] opacity-80">min</span></span></button>`;
   const chip = (d) => `<button class="inline-flex items-center gap-1.5 text-[11px] pl-1.5 pr-2 h-6 rounded-sm bg-surface border border-line text-fg-2">${fav(d, 12)}${d}</button>`;
   const controls = row(
@@ -142,7 +148,7 @@ module.exports = function designSystem({ theme, tokens, React, render, component
     specimen('Site icon · letter fallback', `<div style="display:flex;gap:10px;align-items:center">${fav('youtube.com', 16)}${fav('reddit.com', 16)}${letter('example.com', 16)}</div>`), 32);
   const comps = section('04', 'Components',
     'Specimens drawn with the same classes as the craft build. Icons are 24-grid strokes at 1.5; site icons come from Chrome’s local favicon cache, with a letter tile as fallback.',
-    group('Status pill', pills) + group('Buttons', buttons) + group('Fields', fields) + group('Focus controls', controls) +
+    group('Status pill', pills) + group('Buttons', buttons) + group('Fields', fields) + group('Page fields', pageFields) + group('Focus controls', controls) +
     `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px">` +
     group('Blocklist rows · new · count · hover × · strict', rows) + group('Menu', menu) + group('Undo toast', toast) + `</div>` +
     group('Toolbar badge', badges) + group('Icons', icons) + group('Logo and site icons', marks));

@@ -33,7 +33,8 @@ changed, *why*, and *what the extension needs beyond copying files*.
     - Design system v0.3, Dark and Light.
   - The v0.1 and v0.2 boards are untouched.
   - After a UI change, re-run `design-sync` and publish what it lists (see `design-sync/README.md`); until then the canvas is stale.
-- Pending `Port: yes` entries: **#22 to #47** (the popup critique round, the v0.2 colours, the session field and Done recap, then the preset centring fix). Start with the port checklist below.
+  - **Stale since #50:** `design-sync` has been re-run, and 16 boards are redrawn locally and listed in `out/to-publish.json`, but not published. These are the 7 welcome/block boards that have a field, in Dark and Light, plus both DS sheets.
+- Pending `Port: yes` entries: **#22 to #47, then #50** (the popup critique round, the v0.2 colours, the session field and Done recap, the preset centring fix, then the borderless page fields). Start with the port checklist below.
 
 ---
 
@@ -68,7 +69,7 @@ The welcome and block pages use `min-h-screen`. Inside the frame,
 `only-blocker.css` remaps that to the frame's 1280×800 viewport (`.ob-viewport`,
 `--ob-vh`) so the page files stay portable. Craft-only; don't port.
 
-### Port checklist for #22–#47 (popup critique round, v0.2 colours, session field, Done recap, preset centring)
+### Port checklist for #22–#47 and #50 (popup critique round, v0.2 colours, session field, Done recap, preset centring, page fields)
 
 Entries record what changed at the time. Where a newer entry changes the same value, **the newer entry wins**. In particular, #42 supersedes the colour values quoted in #04, #27, #28, #31, #33 and #34, and #46 supersedes #37's recap data and layout; "Current state" always shows the final values. Copying files wholesale already gives the final classes.
 
@@ -134,7 +135,11 @@ Do these in order. Each item points at the entries that explain it.
      - Create `badgeTick` with `periodInMinutes: 1` whenever a session, strict or pause is active; clear it otherwise (do this in `syncAlarms`).
    - **Legacy:** on install/update, `chrome.storage.local.remove('isPaused')`. Pre-launch, so no migration of old pauses is needed.
 7. **`entrypoints/block/App.tsx`:** apply #40 (three pill class strings and two footer strings).
-8. **Check:** `npm run compile`. Then load the unpacked build and walk every state from "Stage scenes" below, plus: pause end in real time, badge countdown, adding a site mid-session, the undo toast, and the Done screen disappearing 10 minutes after a session.
+8. **Page fields (#50):**
+   - Add the 4 input tokens to the extension's CSS, dark in `@theme` and light in the light block: `--color-input`, `--shadow-input`, `--shadow-input-focus`, `--shadow-input-error`.
+   - Swap the field and submit-button class strings in `entrypoints/welcome/App.tsx` (step-1 field + Add) and `entrypoints/block/App.tsx` (intent field + Save).
+   - Leave the popup fields alone.
+9. **Check:** `npm run compile`. Then load the unpacked build and walk every state from "Stage scenes" below, plus: pause end in real time, badge countdown, adding a site mid-session, the undo toast, and the Done screen disappearing 10 minutes after a session.
 
 ---
 
@@ -147,11 +152,19 @@ Baseline `f1d4b1e` plus #04–#41.
 **Tokens** (dark / light):
 All colour values match the v0.2 design (#42).
 - ground `#0A0A0A` / `#FFFFFF`, surface `#141414` / `#F5F5F5`, raised `#1C1C1C` / `#EDEDED`, line `#232323` / `#E6E6E6`
-- field (input border at rest) `#63636B` / `#8E8E96`, logo-edge `#26262B` / `#0A0A0A`
+- field (popup input border at rest; page fields use `shadow-input`, #50) `#63636B` / `#8E8E96`, logo-edge `#26262B` / `#0A0A0A`
 - fg `#FAFAFA` / `#0A0A0A`, fg-2 `#A3A3A3` / `#525252`, fg-3 `#8C8C8C` / `#6B6B6B`, fg-disabled `#454545` / `#C7C7C7`
 - accent `#A3B8FF` / `#2F4FCC`, on-accent `#0A0A0A` / `#FFFFFF`, accent-tint `rgba(163,184,255,.12)` / `rgba(47,79,204,.08)`
 - paused `#E8C468` / `#7A5800`, on-paused `#0A0A0A` / `#FFFFFF`, paused-tint `rgba(232,196,104,.14)` / `rgba(232,196,104,.22)`
 - done `#4FBF7F` / `#1F8A50`, error `#F27272` (both)
+- page fields (#50):
+  - input `#141414` / `#FFFFFF`.
+  - `shadow-input`:
+    - dark: 7% white 1px ring + 4% white top highlight (inset) + `0 10px 28px -10px` black 70%.
+    - light: 6% ink 1px ring + `0 1px 2px` ink 5% + `0 8px 24px -8px` ink 12%.
+  - `shadow-input-focus`: accent ring at 55% (dark) / 50% (light), plus a 4px accent glow at 14% / 12%.
+  - `shadow-input-error`: error ring at 70% / 80% + a 4px error glow at 14% / 15%.
+  - Focus and error keep the drop shadow but drop the top highlight. Exact values are in `only-blocker.css`.
 - **No strict token** (#26). Strict uses `bg-fg text-ground` (the inverted "locked in" look).
 - radii xs 4 / sm 6 / md 8 / lg 12 / pill 9999; ease `--ease-out-custom: cubic-bezier(0.22, 0.61, 0.36, 1)`
 - fonts: Inter 400/500/600 (sans, `cv11` + `ss01`), Geist Mono (timer, duration presets, counts, step numbers)
@@ -176,7 +189,14 @@ All colour values match the v0.2 design (#42).
 - State swaps inside the column (step 1↔2, ask↔saved) `fade-up` 300ms. They don't animate on first render.
 - Every animation has `motion-reduce:animate-none`.
 - Type scale: 12 (eyebrows, hints, footer) / 14 (labels, buttons, body) / 18 (subline, input text) / 64 (h1). The block page adds 40 for the saved intent, and 11 for its pill (shared with the popup).
-- Form pattern (same on both pages): 52px input (`bg-surface`, 18px text, `px-4`, `rounded-md`, `border-field`, `focus:border-accent`, error → `border-error`), plus a 52px primary button beside it (`px-5`, 14px medium). The button is accent when there's text, and disabled-looking when empty (`bg-surface text-fg-disabled border border-line cursor-not-allowed`).
+- Form pattern (same on both pages, #50):
+  - Input: 52px, no border, `bg-input`, 18px text, `px-4`, `rounded-lg`, `outline-none transition-shadow`.
+    - At rest: `shadow-(--shadow-input)`.
+    - Focused: `focus:shadow-(--shadow-input-focus)`.
+    - Error (welcome only): `shadow-(--shadow-input-error)`.
+  - Primary button beside it: 52px, `px-5`, `rounded-lg`, 14px medium.
+    - With text: accent.
+    - Empty: `bg-input text-fg-disabled shadow-(--shadow-input) cursor-not-allowed`, the same lift as the field.
 
 ### Popup
 
@@ -396,6 +416,46 @@ Before → After: exact values/copy
 Why: one line
 Extension work: anything beyond copying files (data, chrome APIs, background)
 ```
+
+### #50 · 2026-12-09 · Welcome + block page fields: no border, soft shadow
+Port: yes
+Files:
+- `only-blocker.css` → the extension's CSS (`assets/` theme file):
+  - 4 tokens, dark in `@theme`, light in `.only-blocker[data-theme='light']`.
+- `welcome/App.tsx` → `entrypoints/welcome/App.tsx`: step-1 `FirstSiteForm` input + Add button.
+- `block/App.tsx` → `entrypoints/block/App.tsx`: intent input + Save button. This is the same input in edit mode.
+- Craft-only: `design-sync/scenes.cjs` (welcomeError and blockEditing recipes) and `design-sync/ds.cjs` (Disabled specimen, a new "Page fields" row). Don't port.
+
+Before → After:
+- Input:
+  - Before: `bg-surface rounded-md border` + `border-field focus:border-accent`, error `border-error`, `transition-colors`.
+  - After: `bg-input rounded-lg outline-none transition-shadow` + `shadow-(--shadow-input) focus:shadow-(--shadow-input-focus)`, error `shadow-(--shadow-input-error)`. No border at all.
+- Button:
+  - Before: `rounded-md`; empty → `bg-surface text-fg-disabled border border-line cursor-not-allowed`.
+  - After: `rounded-lg`; empty → `bg-input text-fg-disabled shadow-(--shadow-input) cursor-not-allowed`. With text it's still `bg-accent text-on-accent hover:brightness-110`.
+- New tokens (dark / light):
+  - `--color-input`: `#141414` / `#FFFFFF`.
+  - `--shadow-input`:
+    - dark: `0 0 0 1px rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -10px rgba(0,0,0,.7)`
+    - light: `0 0 0 1px rgba(10,10,10,.06), 0 1px 2px rgba(10,10,10,.05), 0 8px 24px -8px rgba(10,10,10,.12)`
+  - `--shadow-input-focus`:
+    - dark: `0 0 0 1px rgba(163,184,255,.55), 0 0 0 4px rgba(163,184,255,.14), 0 10px 28px -10px rgba(0,0,0,.7)`
+    - light: `0 0 0 1px rgba(47,79,204,.5), 0 0 0 4px rgba(47,79,204,.12), 0 8px 24px -8px rgba(10,10,10,.12)`
+  - `--shadow-input-error`:
+    - dark: `0 0 0 1px rgba(242,114,114,.7), 0 0 0 4px rgba(242,114,114,.14), 0 10px 28px -10px rgba(0,0,0,.7)`
+    - light: `0 0 0 1px rgba(242,114,114,.8), 0 0 0 4px rgba(242,114,114,.15), 0 8px 24px -8px rgba(10,10,10,.12)`
+- Popup fields (Sites add, session add, Empty view) are unchanged: still `border-field`.
+
+Why:
+- Amar asked for the two full-page fields to lose the border and sit on a subtle shadow, like a reference.
+- A drop shadow alone vanishes on `#0A0A0A`, so dark mode leans on the hairline ring and a faint top highlight.
+- The disabled button takes the same lift, so field and button read as one pair; they also share 12px corners now.
+
+Extension work: none beyond the tokens and class strings. Tailwind v4 `shadow-(--var)` needs no config.
+
+Checked live, headless Chrome against the dev server, with focus emulated:
+- Welcome step 1 and the block page, dark and light, at rest and focused, plus the welcome error.
+- The computed `box-shadow` matched the tokens in all 10 states, with no console errors.
 
 ### #49 · 2026-12-09 · Experiment: dither field behind the block page
 Port: **no, not yet.** It's an experiment and stays off unless the stage turns it on. Port only after Amar approves it (then: copy both new files and the `dither` wiring, and decide whether it's always on).

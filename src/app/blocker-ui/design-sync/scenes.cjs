@@ -76,19 +76,19 @@ module.exports = function scenes({ build, React, render, now, tokens }) {
   const welcomeError = `
     const input = one('#first-site');
     setValue(input, 'youtube');
-    swap(input, 'border-field focus:border-accent', 'border-error');
+    swap(input, 'shadow-(--shadow-input) focus:shadow-(--shadow-input-focus)', 'shadow-(--shadow-input-error)');
     const help = one('form > div.mt-3');
     swap(help, 'text-fg-3', 'text-error');
     setText(help, 'Try a full domain, like youtube.com');
     const add = one('form button[type="submit"]');
     add.removeAttribute('disabled');
-    swap(add, 'bg-surface text-fg-disabled border border-line cursor-not-allowed', 'bg-accent text-on-accent');`;
+    swap(add, 'bg-input text-fg-disabled shadow-(--shadow-input) cursor-not-allowed', 'bg-accent text-on-accent');`;
   const blockEditing = `
     setValue(one('input[aria-label="What did you sit down to do?"]'), 'Reply to the design review thread');
     setText(one('form > div.mt-3'), 'Enter saves. Esc cancels.');
     const save = one('form button[type="submit"]');
     save.removeAttribute('disabled');
-    swap(save, 'bg-surface text-fg-disabled border border-line cursor-not-allowed', 'bg-accent text-on-accent');`;
+    swap(save, 'bg-input text-fg-disabled shadow-(--shadow-input) cursor-not-allowed', 'bg-accent text-on-accent');`;
 
   // ---- Popup ----
   const POPUP = [

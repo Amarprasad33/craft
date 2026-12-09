@@ -208,16 +208,17 @@ function SiteInput(props: {
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         placeholder="youtube.com"
-        className={`flex-1 min-w-0 h-[52px] bg-surface text-[18px] px-4 rounded-md border outline-none transition-colors ${
-          props.error ? 'border-error' : 'border-field focus:border-accent'
+        // No border: a hairline ring + soft shadow (--shadow-input*), per theme.
+        className={`flex-1 min-w-0 h-[52px] bg-input text-[18px] px-4 rounded-lg outline-none transition-shadow ${
+          props.error ? 'shadow-(--shadow-input-error)' : 'shadow-(--shadow-input) focus:shadow-(--shadow-input-focus)'
         }`}
       />
       <button
         type="submit"
         disabled={empty}
-        className={`h-[52px] px-5 rounded-md text-[14px] font-medium transition-all ${
+        className={`h-[52px] px-5 rounded-lg text-[14px] font-medium transition-all ${
           empty
-            ? 'bg-surface text-fg-disabled border border-line cursor-not-allowed'
+            ? 'bg-input text-fg-disabled shadow-(--shadow-input) cursor-not-allowed'
             : 'bg-accent text-on-accent hover:brightness-110'
         }`}
       >

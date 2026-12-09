@@ -147,15 +147,16 @@ function App({ seed, dither = false }: { seed: BlockSeed; dither?: boolean }) {
                     }}
                     placeholder="Type it out..."
                     aria-label="What did you sit down to do?"
-                    className="flex-1 min-w-0 h-[52px] bg-surface text-[18px] px-4 rounded-md border border-field outline-none focus:border-accent transition-colors"
+                    // No border: a hairline ring + soft shadow (--shadow-input*), per theme.
+                    className="flex-1 min-w-0 h-[52px] bg-input text-[18px] px-4 rounded-lg outline-none transition-shadow shadow-(--shadow-input) focus:shadow-(--shadow-input-focus)"
                   />
                   <button
                     type="submit"
                     disabled={!intent.trim()}
-                    className={`h-[52px] px-5 rounded-md text-[14px] font-medium transition-all ${
+                    className={`h-[52px] px-5 rounded-lg text-[14px] font-medium transition-all ${
                       intent.trim()
                         ? 'bg-accent text-on-accent hover:brightness-110'
-                        : 'bg-surface text-fg-disabled border border-line cursor-not-allowed'
+                        : 'bg-input text-fg-disabled shadow-(--shadow-input) cursor-not-allowed'
                     }`}
                   >
                     Save
