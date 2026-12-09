@@ -25,14 +25,14 @@ changed, *why*, and *what the extension needs beyond copying files*.
   - Extension `HEAD` is still `71c997f font changes` (one ahead of `origin/main`). The port sits uncommitted in the working tree.
   - **Porting agent: run `git status` in the extension first. If those 11 files are still modified, commit them as "Port UI-STATE #04–#19" before starting #22.**
 - Last ported entry: **#19** (in the working tree, uncommitted).
-- **Design canvas** (https://claude.ai/artifact/QBcteUZ3HB6LoCV1ygUYiR, "Only Blocker v1", Screens page): synced to craft at **#47** on 2026-12-07 (canvas version 54).
-  - 37 "v0.3 · Current build" boards were generated from this code:
-    - 12 popup states, in Dark and Light.
-    - Welcome steps 1–2 and 4 block page states, in Dark and Light.
+- **Design canvas** (https://claude.ai/artifact/QBcteUZ3HB6LoCV1ygUYiR, "Only Blocker v1", Screens page): synced to craft at **#48** on 2026-12-08 (canvas version 60).
+  - 59 "v0.3 · …" boards, all drawn by `design-sync/` (#48):
+    - 19 popup states, in Dark and Light.
+    - Welcome and block page, 9 states each, in Dark and Light.
     - The toolbar badge sheet.
-  - Each element carries craft's computed styles inline, with favicons uploaded as canvas assets and the clock fixed at 2:10pm.
+    - Design system v0.3, Dark and Light.
   - The v0.1 and v0.2 boards are untouched.
-  - After later UI changes the canvas is stale until it's regenerated.
+  - After a UI change, re-run `design-sync` and publish what it lists (see `design-sync/README.md`); until then the canvas is stale.
 - Pending `Port: yes` entries: **#22 to #47** (the popup critique round, the v0.2 colours, the session field and Done recap, then the preset centring fix). Start with the port checklist below.
 
 ---
@@ -60,6 +60,8 @@ into `@/lib/...`.
 | `block/App.tsx` | `entrypoints/block/App.tsx` | **adapted** (`seed: BlockSeed` instead of chrome loading; `// Extension:` comments). This round: pill classes and footer copy only (#40). |
 | `only-blocker.css` | `assets/tailwind.css` | **adapted**: same token values. Colors are registered in `@theme`; radii, font and light theme are scoped to `.only-blocker` so craft's own pages aren't affected. Port token *values* and keyframes; keep the extension's `:root` / `prefers-color-scheme` structure. |
 | `stage.tsx`, `page.tsx`, `browser-frame.tsx` | — | craft-only scaffolding. Never port. |
+| `design-sync/` | — | craft-only tool that draws this UI onto the design canvas (#48). Never port. |
+| `block/DitherField.tsx`, `block/ditherShader.ts` | — | **experiment** (#49): the block page dither field. Don't port until Amar approves it. |
 | — | `entrypoints/*/main.tsx`, `*/index.html`, `lib/useOpenTabs.ts`, `lib/fonts.ts`, `background.ts`, `wxt.config.ts` | not copied. Open tabs are seeded in `stage.tsx`. Fonts come from `next/font`. `background.ts` and `wxt.config.ts` changes are described in entries (#17, #22, #23, #28, #37). |
 
 The welcome and block pages use `min-h-screen`. Inside the frame,
@@ -377,6 +379,7 @@ Two steps on one page. Header right slot is empty in step 1.
 - **Break-end notification.** The 5-min break (#46) is an in-popup countdown only. Telling the user when it ends needs the `notifications` permission, which is out of scope before the Dec 14 submission.
 - **Extra friction for removing a site visited today.** That's a product call. The undo toast (#32) covers accidental removals.
 - **Exit animation for the menu.** It closes instantly; it would need presence handling.
+- **Known issue, not fixed: error text in light mode.** `--color-error` is `#F27272` in both themes, about 2.9:1 on white. Field errors (11–12px) fail contrast in light mode. A darker light-theme value (e.g. `#C62828`, 5.6:1) would fix it. It surfaced while drawing the v0.3 design system sheet.
 - **Letter avatar for never-visited sites.** Chrome's `_favicon` endpoint returns a generic globe for domains it has never cached, and it never errors. So the letter avatar fallback can't kick in for those sites (#22).
 
 ---
@@ -393,6 +396,59 @@ Before → After: exact values/copy
 Why: one line
 Extension work: anything beyond copying files (data, chrome APIs, background)
 ```
+
+### #49 · 2026-12-09 · Experiment: dither field behind the block page
+Port: **no, not yet.** It's an experiment and stays off unless the stage turns it on. Port only after Amar approves it (then: copy both new files and the `dither` wiring, and decide whether it's always on).
+Files: new `block/DitherField.tsx`, `block/ditherShader.ts`; `block/App.tsx` (craft-only `dither` prop, `inputRef`, `pulse`, `relative` on the content column); `stage.tsx` ("Dither on/off" toggle on the Blocked page surface, on by default)
+What: a WebGL 1 canvas behind the block page (`absolute inset-0`, `pointer-events-none`, `aria-hidden`).
+- **The field.** 4px dots (1px gap), ordered-dithered with Bayer 8×8, from domain-warped fbm noise drifting upward.
+  - A contrast curve (`smoothstep(0.42, 0.78, n)`) gives defined blobs: solid cores, dithered edges, empty space between.
+- **Where it shows.** The text column (centred ellipse, 36% × 32% of the page) stays clear. So do the top and bottom bands (header and footer, about 56–104px). The field gathers at the edges and the bottom.
+- **Colour follows the block type:** fg-3 for always-on, accent in a session, fg in strict. It's read from the CSS tokens, so the light theme works (dark dots on white).
+- **Energy.** Restless (1) while the question is open. Once an intent is saved it eases to 0.3 over ~1.2s: slower drift, higher threshold, so sparser.
+- **Interaction.**
+  - Each keystroke in the intent field sends a ripple from the input: a crisp ring at 420px/s that fades over 1.6s, at 20% strength inside the text column.
+  - The pointer brightens existing dots within 140px.
+- **Motion and cost.**
+  - Fades in over 600ms.
+  - Reduced motion draws one still frame, with no ripples or pointer.
+  - Hidden tab stops the loop. No WebGL means nothing renders.
+  - DPR is capped at 2.
+- **Tunables.** Every value lives in `FIELD` at the top of `DitherField.tsx`, under a storyboard header.
+- **WebGL context lifetime (fixed 2026-12-09).**
+  - The first version called `loseContext()` on unmount. React StrictMode (on in Next dev) mounts, unmounts and remounts onto the same canvas, and `getContext` returns that now-dead context. So on first load the shader never started and Chrome painted the lost-context placeholder over the page: a white sheet with a broken-image icon.
+  - Now cleanup frees only the program and buffer and keeps the context.
+  - Setup is a function that also runs on `webglcontextrestored`; `webglcontextlost` stops the loop.
+- **Checked live:** headless Chrome over DevTools against the dev server (StrictMode on), dark and light. 16 states, 0 lost contexts, 0 console errors or exceptions.
+  - Steps: first load → typing (ripples) → Enter (saved, calm) → Dither off/on (remount) → live theme switch.
+  - Also the session and strict scenes in both themes.
+- **Known look issue:** in light mode, strict's fg dots at this opacity read as the same grey as always-on.
+- `design-sync` boards are unaffected (no `dither`). The block boards were redrawn for the `relative` class with no visual change, so they weren't republished.
+Why: Amar wants the block page to be more than static UI. References: vibrant.design dither and point-field pieces (wafer, particle butterfly, generative shader cards).
+
+### #48 · 2026-12-08 · design-sync: the craft UI drawn onto the design canvas
+Port: no (craft-only tooling)
+Files: new `design-sync/` (`sync.cjs`, `scenes.cjs`, `ds.cjs`, `inliner.js`, `assets.json`, `README.md`, `.gitignore` for `out/`)
+What:
+- **The tool.** `node src/app/blocker-ui/design-sync/sync.cjs [--only <prefix>] [--index <canvas.json>]`:
+  - transpiles the craft UI and compiles its Tailwind CSS;
+  - renders every scene in `scenes.cjs` at a fixed clock (7 Dec 2026, 2:10pm);
+  - has headless Chrome resolve each element's declared styles into inline styles;
+  - writes `.dc.html` artboards to `out/project/`;
+  - with `--index`, merges new boards into the canvas index without moving existing ones.
+
+  Publishing goes through Claude's Artifact tool; see the README. Site icons are uploaded canvas assets (`assets.json`).
+- **Recipes.** States that props can't seed are set by small DOM recipes in `scenes.cjs`: field errors, the undo toast, "Added x.com", the new-row highlight, block page edit mode. They throw if craft's markup no longer matches. Transitions are frozen before a recipe runs, so class swaps read back correctly.
+- **New boards on the canvas (version 60), Dark + Light each:**
+  - Popup: add error (invalid site), add error (already blocked), site just added (row highlight, first frame of `row-flash`), Empty with error, in session with "Added twitch.tv", in session with add error, in session while strict.
+  - Pages: welcome step 1 with error, block page editing the intent, block page in session while strict.
+- **Design system v0.3 sheets** (Dark, Light), replacing the old "Design system" boards as the current reference (the old ones are kept):
+  - Colour: every token from `only-blocker.css`, with contrast.
+  - Type: popup 11/13/24/56, pages 12/14/18/40/64.
+  - Space, shape, motion: radii, sizes, every animation with timing and easing.
+  - Components: drawn with craft's exact classes (pills, buttons, fields, presets, chips, rows, menu, toast, badges, icons, logo).
+- **Behaviour shown as craft does it:** in session while strict, the popup header shows "In session" (session wins), and the block page pill and footer show the session.
+Why: Amar asked for the remaining states on the canvas, a reusable sync tool kept in this folder, and a design system regenerated from v0.3.
 
 ### #47 · 2026-12-07 · Focus presets: label centred vertically
 Port: yes

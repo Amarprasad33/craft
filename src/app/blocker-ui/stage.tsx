@@ -51,10 +51,12 @@ const PAGES = {
 
 // `tryDomain` is set when the welcome page's "Try it" jumps to the block page.
 // `onBadge` receives the popup's toolbar badge for the mock toolbar.
+// `dither` turns on the block page's dither field experiment.
 type SceneCtx = {
   tryDomain: string | null;
   onTry: (domain: string) => void;
   onBadge: (badge: Badge | null) => void;
+  dither: boolean;
 };
 
 type Scene = {
@@ -123,7 +125,12 @@ const block = (
   id: string,
   label: string,
   seed: (ctx: SceneCtx) => ComponentProps<typeof BlockApp>["seed"],
-): Scene => ({ id, label, surface: "block", render: (ctx) => <BlockApp seed={seed(ctx)} /> });
+): Scene => ({
+  id,
+  label,
+  surface: "block",
+  render: (ctx) => <BlockApp seed={seed(ctx)} dither={ctx.dither} />,
+});
 
 const welcome = (id: string, label: string, initialAdded: string | null): Scene => ({
   id,
@@ -205,6 +212,7 @@ export function BlockerStage() {
   const [controls, setControls] = useState(true);
   const [tryDomain, setTryDomain] = useState<string | null>(null);
   const [badge, setBadge] = useState<Badge | null>(null);
+  const [dither, setDither] = useState(true);
 
   // Seeds use Date.now(), so surfaces only render after mount.
   useEffect(() => {
@@ -244,6 +252,7 @@ export function BlockerStage() {
     tryDomain,
     onTry: (domain) => pick("blocked", domain),
     onBadge: setBadge,
+    dither,
   };
 
   const content = scene ? (
@@ -318,6 +327,16 @@ export function BlockerStage() {
               </button>
             ))}
             <span className="mx-1 h-4 w-px bg-white/10" />
+            {surface === "block" && (
+              <button
+                onClick={() => setDither((d) => !d)}
+                className={`h-7 rounded-lg px-2.5 transition-colors ${
+                  dither ? "bg-white/10 text-white" : "text-white/50 hover:text-white"
+                }`}
+              >
+                Dither {dither ? "on" : "off"}
+              </button>
+            )}
             <button
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
               className="h-7 rounded-lg px-2.5 text-white/50 transition-colors hover:text-white"

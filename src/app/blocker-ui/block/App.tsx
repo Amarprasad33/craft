@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   isSessionActive,
   isStrictActive,
@@ -9,6 +9,7 @@ import {
   type StrictMode,
 } from '../lib/blocklist';
 import { Brand, LockIcon } from '../lib/components';
+import { DitherField } from './DitherField';
 
 // Extension reads these from chrome.storage (local + session) and chrome.tabs;
 // here the craft stage seeds them. `savedIntent` is already resolved: the
@@ -25,7 +26,9 @@ const INTENT_MAX = 80;
 // Visits 1 and 2 stay quiet; the count only shows once it's a pattern.
 const SHOW_COUNT_FROM = 3;
 
-function App({ seed }: { seed: BlockSeed }) {
+// `dither` is craft-only: the dither field experiment (DitherField.tsx), off
+// unless the stage turns it on. Not part of the port.
+function App({ seed, dither = false }: { seed: BlockSeed; dither?: boolean }) {
   const [session] = useState<Session | null>(seed.session);
   const [strict] = useState<StrictMode | null>(seed.strict);
   const [domain] = useState<string | null>(seed.domain);
@@ -35,6 +38,9 @@ function App({ seed }: { seed: BlockSeed }) {
     seed.savedIntent,
   );
   const [editing, setEditing] = useState(false);
+  // Keystrokes in the intent field; each one sends a ripple through the field.
+  const [pulse, setPulse] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   // Only animate state swaps, not the first render (the page already fades up).
   const [swapped, setSwapped] = useState(false);
   const [, forceTick] = useReducer((x: number) => x + 1, 0);
@@ -96,6 +102,14 @@ function App({ seed }: { seed: BlockSeed }) {
 
   return (
     <main className="min-h-screen bg-ground text-fg font-sans relative overflow-hidden animate-[fade-in_250ms_var(--ease-out-custom)] motion-reduce:animate-none">
+      {dither && (
+        <DitherField
+          tone={sessionActive ? 'session' : strictActive ? 'strict' : 'idle'}
+          calm={!!savedIntent && !editing}
+          pulse={pulse}
+          originRef={inputRef}
+        />
+      )}
       <header className="absolute top-0 left-0 right-0 flex items-center justify-between px-8 py-6">
         <Brand size={22} />
         <StatusPill
@@ -104,7 +118,7 @@ function App({ seed }: { seed: BlockSeed }) {
         />
       </header>
 
-      <div className="min-h-screen flex items-center justify-center px-8">
+      <div className="relative min-h-screen flex items-center justify-center px-8">
         <div className="w-full max-w-[560px] animate-[fade-up_400ms_var(--ease-out-custom)] motion-reduce:animate-none">
           <div className="text-[12px] uppercase tracking-[0.18em] text-fg-3 font-semibold mb-5">
             {eyebrow}
@@ -120,10 +134,14 @@ function App({ seed }: { seed: BlockSeed }) {
               <form onSubmit={handleSubmit}>
                 <div className="flex gap-2">
                   <input
+                    ref={inputRef}
                     autoFocus
                     value={intent}
                     maxLength={INTENT_MAX}
-                    onChange={(e) => setIntent(e.target.value)}
+                    onChange={(e) => {
+                      setIntent(e.target.value);
+                      setPulse((n) => n + 1);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape' && editing) cancelEdit();
                     }}
